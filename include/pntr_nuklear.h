@@ -178,6 +178,31 @@ PNTR_NUKLEAR_API void pntr_nuklear_set_scale(struct nk_context* ctx, float scale
  */
 PNTR_NUKLEAR_API float pntr_nuklear_get_scale(struct nk_context* ctx);
 
+/**
+ * Creates a Nuklear font for the given pntr_font, to use with nk_style_set_font()
+ * or nk_style_push_font(). This is the same font pntr_load_nuklear() sets up.
+ *
+ * The struct is returned by value and belongs to the caller. Nuklear keeps a pointer
+ * to it, so it must stay alive for as long as Nuklear uses it, and the pntr_font
+ * must outlive it.
+ *
+ * @code
+ * pntr_font* bigFont = pntr_font_scale(font, 2.0f, 2.0f, PNTR_FILTER_NEARESTNEIGHBOR);
+ * struct nk_user_font heading = pntr_nuklear_font(bigFont);
+ *
+ * nk_style_push_font(ctx, &heading);
+ * nk_label(ctx, "Heading", NK_TEXT_LEFT);
+ * nk_style_pop_font(ctx);
+ * @endcode
+ *
+ * @param font The font to render text with. It is not copied, and stays owned by the caller.
+ *
+ * @return The Nuklear font, or a zeroed struct when font is NULL.
+ *
+ * @see pntr_load_nuklear()
+ */
+PNTR_NUKLEAR_API struct nk_user_font pntr_nuklear_font(pntr_font* font);
+
 PNTR_NUKLEAR_API struct nk_rect pntr_rectangle_to_nk_rect(pntr_rectangle rectangle);
 PNTR_NUKLEAR_API pntr_color pntr_nk_color_to_color(struct nk_color color);
 PNTR_NUKLEAR_API struct nk_color pntr_color_to_nk_color(pntr_color color);
@@ -471,6 +496,30 @@ static void _pntr_nuklear_key_repeat(struct nk_context* ctx, enum nk_keys key) {
 }
 #endif
 
+PNTR_NUKLEAR_API struct nk_user_font pntr_nuklear_font(pntr_font* font) {
+    struct nk_user_font userFont = {0};
+    if (font == NULL) {
+        return userFont;
+    }
+
+    // Find the tallest printable ASCII character. Bytes above 127 are not valid
+    // UTF-8 on their own, so they are left out.
+    #define PNTR_LOAD_NUKLEAR_ALPHABET_START (33)
+    #define PNTR_LOAD_NUKLEAR_ALPHABET_LEN (127 - PNTR_LOAD_NUKLEAR_ALPHABET_START)
+    char theAlphabet[PNTR_LOAD_NUKLEAR_ALPHABET_LEN + 1];
+    for (int i = 0; i < PNTR_LOAD_NUKLEAR_ALPHABET_LEN; i++) {
+        theAlphabet[i] = (char)(i + PNTR_LOAD_NUKLEAR_ALPHABET_START);
+    }
+    theAlphabet[PNTR_LOAD_NUKLEAR_ALPHABET_LEN] = '\0';
+
+    pntr_vector size = pntr_measure_text_ex(font, theAlphabet, PNTR_LOAD_NUKLEAR_ALPHABET_LEN);
+    userFont.height = (float)size.y;
+    userFont.width = _pntr_nuklear_text_width;
+    userFont.userdata.ptr = font;
+
+    return userFont;
+}
+
 PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
     if (font == NULL) {
         return NULL;
@@ -489,20 +538,8 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
     allocator.alloc = pntr_nuklear_alloc;
     allocator.free = pntr_nuklear_free;
 
-    // Set up the font, and find the tallest printable ASCII character. Bytes above
-    // 127 are not valid UTF-8 on their own, so they are left out.
-    #define PNTR_LOAD_NUKLEAR_ALPHABET_START (33)
-    #define PNTR_LOAD_NUKLEAR_ALPHABET_LEN (127 - PNTR_LOAD_NUKLEAR_ALPHABET_START)
-    char theAlphabet[PNTR_LOAD_NUKLEAR_ALPHABET_LEN + 1];
-    for (int i = 0; i < PNTR_LOAD_NUKLEAR_ALPHABET_LEN; i++) {
-        theAlphabet[i] = (char)(i + PNTR_LOAD_NUKLEAR_ALPHABET_START);
-    }
-    theAlphabet[PNTR_LOAD_NUKLEAR_ALPHABET_LEN] = '\0';
-
-    pntr_vector size = pntr_measure_text_ex(font, theAlphabet, PNTR_LOAD_NUKLEAR_ALPHABET_LEN);
-    userFont->height = (float)size.y;
-    userFont->width = _pntr_nuklear_text_width;
-    userFont->userdata.ptr = font;
+    // Set up the font.
+    *userFont = pntr_nuklear_font(font);
 
     // Create the nuklear environment.
     if (nk_init(ctx, &allocator, userFont) == 0) {

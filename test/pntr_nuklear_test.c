@@ -62,6 +62,42 @@ static void pntr_nuklear_test_custom(void* canvas, short x, short y, unsigned sh
     pntr_draw_rectangle_fill((pntr_image*)canvas, x, y, w, h, *(pntr_color*)data.ptr);
 }
 
+/**
+ * Draws a label on its own, optionally with the given font pushed, and returns how
+ * many rows of the image have text in them.
+ */
+static int pntr_nuklear_test_label_height(struct nk_context* ctx, const struct nk_user_font* font) {
+    pntr_image* target = pntr_gen_image_color(200, 100, PNTR_BLACK);
+    PNTR_ASSERT(target);
+
+    if (nk_begin(ctx, "Font", nk_rect(0, 0, 200, 100), NK_WINDOW_NO_SCROLLBAR)) {
+        if (font != NULL) {
+            PNTR_ASSERT(nk_style_push_font(ctx, font));
+        }
+        nk_layout_row_dynamic(ctx, 0, 1);
+        nk_label(ctx, "Hello", NK_TEXT_LEFT);
+        if (font != NULL) {
+            PNTR_ASSERT(nk_style_pop_font(ctx));
+        }
+    }
+    nk_end(ctx);
+    pntr_draw_nuklear(target, ctx);
+
+    pntr_color textColor = pntr_nk_color_to_color(ctx->style.text.color);
+    int rows = 0;
+    for (int y = 0; y < target->height; y++) {
+        for (int x = 0; x < target->width; x++) {
+            if (pntr_image_get_color(target, x, y).value == textColor.value) {
+                rows++;
+                break;
+            }
+        }
+    }
+
+    pntr_unload_image(target);
+    return rows;
+}
+
 int main(void) {
     pntr_font* font = pntr_load_font_default();
     PNTR_ASSERT(font);
@@ -381,6 +417,43 @@ int main(void) {
         nk_style_set_font(other, &userFont);
         PNTR_ASSERT(other->style.font == &userFont);
         pntr_unload_nuklear(other);
+    }
+
+    // pntr_nuklear_font() makes the same font that pntr_load_nuklear() sets up.
+    {
+        struct nk_user_font none = pntr_nuklear_font(NULL);
+        PNTR_ASSERT(none.userdata.ptr == NULL);
+        PNTR_ASSERT(none.width == NULL);
+        PNTR_ASSERT(none.height == 0.0f);
+
+        struct nk_context* other = pntr_load_nuklear(font);
+        PNTR_ASSERT(other);
+        struct nk_user_font userFont = pntr_nuklear_font(font);
+        PNTR_ASSERT(userFont.userdata.ptr == font);
+        PNTR_ASSERT(userFont.userdata.ptr == other->style.font->userdata.ptr);
+        PNTR_ASSERT(userFont.height > 0.0f);
+        PNTR_ASSERT(userFont.height == other->style.font->height);
+        PNTR_ASSERT(userFont.width == other->style.font->width);
+        pntr_unload_nuklear(other);
+    }
+
+    // A second font pushed with nk_style_push_font() draws its text with that font.
+    {
+        pntr_font* bigFont = pntr_font_scale(font, 2.0f, 2.0f, PNTR_FILTER_NEARESTNEIGHBOR);
+        PNTR_ASSERT(bigFont);
+        struct nk_user_font big = pntr_nuklear_font(bigFont);
+        PNTR_ASSERT(big.userdata.ptr == bigFont);
+        PNTR_ASSERT(big.height > ctx->style.font->height);
+
+        int smallRows = pntr_nuklear_test_label_height(ctx, NULL);
+        int bigRows = pntr_nuklear_test_label_height(ctx, &big);
+        PNTR_ASSERT(smallRows > 0);
+        PNTR_ASSERT(bigRows > smallRows);
+
+        // Popping the font gives the default back.
+        PNTR_ASSERT(pntr_nuklear_test_label_height(ctx, NULL) == smallRows);
+
+        pntr_unload_font(bigFont);
     }
 
     // Unload

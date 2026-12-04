@@ -76,6 +76,7 @@ void pntr_nuklear_update(struct nk_context* ctx, pntr_app* app);
 void pntr_draw_nuklear(pntr_image* dst, struct nk_context* ctx);
 void pntr_nuklear_set_scale(struct nk_context* ctx, float scale);
 float pntr_nuklear_get_scale(struct nk_context* ctx);
+struct nk_user_font pntr_nuklear_font(pntr_font* font);
 
 // Drawing
 struct nk_image pntr_image_nk(pntr_image* image);
@@ -117,6 +118,19 @@ pntr_nuklear_set_scale(ctx, 2.0f);
 ```
 
 Fonts are rasterized at a fixed size, so scaled text is drawn by scaling the rendered text, rather than at a higher resolution.
+
+### Fonts
+
+Use `pntr_nuklear_font()` to draw some text with a second font, like headings. The struct and its `pntr_font` both have to outlive their use in Nuklear:
+
+``` c
+pntr_font* bigFont = pntr_font_scale(font, 2.0f, 2.0f, PNTR_FILTER_NEARESTNEIGHBOR);
+struct nk_user_font heading = pntr_nuklear_font(bigFont);
+
+nk_style_push_font(ctx, &heading);
+nk_label(ctx, "Heading", NK_TEXT_LEFT);
+nk_style_pop_font(ctx);
+```
 
 ### Images
 

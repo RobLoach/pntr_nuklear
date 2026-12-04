@@ -16,6 +16,7 @@ void pntr_nuklear_test_header(pntr_image* image, pntr_font* font);
 
 void pntr_nuklear_test_header(pntr_image* image, pntr_font* font) {
     struct nk_context* ctx = pntr_load_nuklear(font);
+    struct nk_user_font userFont = pntr_nuklear_font(font);
 
     pntr_nuklear_update(ctx, NULL);
     pntr_draw_nuklear(image, ctx);
@@ -45,6 +46,7 @@ void pntr_nuklear_test_header(pntr_image* image, pntr_font* font) {
     (void)fromColorf;
     (void)vector;
     (void)nkImage;
+    (void)userFont;
 
     pntr_unload_nuklear(ctx);
 }
