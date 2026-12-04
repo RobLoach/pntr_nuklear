@@ -312,6 +312,17 @@ int main(void) {
         pntr_unload_image(source);
     }
 
+    // A font set with nk_style_set_font() belongs to the caller, so unloading the
+    // context must not free it.
+    {
+        struct nk_context* other = pntr_load_nuklear(font);
+        PNTR_ASSERT(other);
+        struct nk_user_font userFont = *other->style.font;
+        nk_style_set_font(other, &userFont);
+        PNTR_ASSERT(other->style.font == &userFont);
+        pntr_unload_nuklear(other);
+    }
+
     // Unload
     pntr_unload_font(font);
     pntr_unload_image(image);

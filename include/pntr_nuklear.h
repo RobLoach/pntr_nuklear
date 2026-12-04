@@ -103,7 +103,9 @@ extern "C" {
 /**
  * Initialize the nuklear pntr context.
  *
- * @param font The font to use when rendering text. Required.
+ * @param font The font to use when rendering text. Required. It is not copied and stays
+ *             owned by the caller: it must outlive the context, and pntr_unload_nuklear()
+ *             does not unload it.
  *
  * @return The new nuklear context, or NULL on failure.
  *
@@ -296,6 +298,9 @@ static void pntr_nuklear_free(nk_handle handle, void *old) {
 typedef struct _pntr_nuklear_context {
     struct nk_context ctx;
     float scale;
+
+    /** Wraps the caller's pntr_font. Owned by the context, so nk_style_set_font() can swap it out freely. */
+    struct nk_user_font font;
 } _pntr_nuklear_context;
 
 #ifdef PNTR_APP_API
@@ -388,18 +393,11 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
 
     // Build the memory.
     _pntr_nuklear_context* state = (_pntr_nuklear_context*)pntr_load_memory(sizeof(_pntr_nuklear_context));
-    struct nk_context* ctx = (state == NULL) ? NULL : &state->ctx;
-    struct nk_user_font* userFont = (struct nk_user_font*)pntr_load_memory(sizeof(struct nk_user_font));
-
-    // Both allocations have to be checked before either is used. userFont is written to
-    // below, and ctx is handed to nk_init(), so a failed allocation would otherwise be
-    // dereferenced rather than reported through the documented NULL return.
-    // pntr_unload_memory() ignores NULL, so whichever one succeeded is still released.
-    if (ctx == NULL || userFont == NULL) {
-        pntr_unload_memory(userFont);
-        pntr_unload_memory(ctx);
+    if (state == NULL) {
         return NULL;
     }
+    struct nk_context* ctx = &state->ctx;
+    struct nk_user_font* userFont = &state->font;
 
     // Allocator
     struct nk_allocator allocator;
@@ -423,8 +421,7 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
 
     // Create the nuklear environment.
     if (nk_init(ctx, &allocator, userFont) == 0) {
-        pntr_unload_memory(userFont);
-        pntr_unload_memory(ctx);
+        pntr_unload_memory(state);
         return NULL;
     }
 
@@ -445,10 +442,6 @@ PNTR_NUKLEAR_API void pntr_unload_nuklear(struct nk_context* ctx) {
     // Clear up anything remaining from the context.
     nk_input_end(ctx);
     nk_clear(ctx);
-
-    // Clear the user font.
-    pntr_unload_memory((void*)ctx->style.font);
-    ctx->style.font = NULL;
 
     // Unload the nuklear context.
     nk_free(ctx);
