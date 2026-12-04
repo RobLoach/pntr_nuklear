@@ -272,6 +272,22 @@ static float _pntr_nuklear_text_width(nk_handle font, float height, const char* 
         return 0.0f;
     }
     pntr_font* pntrFont = (pntr_font*)font.ptr;
+
+    // Nuklear gives a length in bytes, while pntr counts characters when
+    // PNTR_ENABLE_UTF8 is on, so count the UTF-8 lead bytes in the given bytes.
+    #ifdef PNTR_ENABLE_UTF8
+    int characters = 0;
+    for (int i = 0; i < len; i++) {
+        if (((unsigned char)text[i] & 0xC0) != 0x80) {
+            characters++;
+        }
+    }
+    if (characters == 0) {
+        return 0.0f;
+    }
+    len = characters;
+    #endif
+
     return (float)pntr_measure_text_ex(pntrFont, text, len).x;
 }
 
@@ -314,7 +330,13 @@ pntr_nuklear_clipboard_paste(nk_handle usr, struct nk_text_edit *edit)
 {
     const char* text = pntr_app_clipboard((pntr_app*)usr.ptr);
     if (text != NULL) {
-        nk_textedit_paste(edit, text, (int)PNTR_STRLEN(text));
+        // Nuklear wants the length in bytes. PNTR_STRLEN counts characters when
+        // PNTR_ENABLE_UTF8 is on, so count the bytes here.
+        int len = 0;
+        while (text[len] != '\0') {
+            len++;
+        }
+        nk_textedit_paste(edit, text, len);
     }
 }
 
