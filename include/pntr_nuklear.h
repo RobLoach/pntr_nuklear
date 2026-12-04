@@ -15,6 +15,7 @@
 *       PNTR_NUKLEAR_DOUBLE_CLICK_TIME          Seconds between two clicks for a double click. Default: 0.3f
 *       PNTR_NUKLEAR_KEY_REPEAT_DELAY           Seconds a key is held before it repeats. Default: 0.5f
 *       PNTR_NUKLEAR_KEY_REPEAT_RATE            Seconds between repeats of a held key. Default: 0.05f
+*       PNTR_NUKLEAR_FONT_CACHE_SIZE            Scaled, tinted fonts kept for drawing text when scaled. Default: 8
 *
 *   LICENSE: zlib/libpng
 *
@@ -113,7 +114,9 @@ extern "C" {
  *
  * @param font The font to use when rendering text. Required. It is not copied and stays
  *             owned by the caller: it must outlive the context, and pntr_unload_nuklear()
- *             does not unload it.
+ *             does not unload it. The same goes for the pntr_font behind any font given to
+ *             nk_style_set_font() or nk_style_push_font(), since scaled copies of them are
+ *             cached by their address.
  *
  * @return The new nuklear context, or NULL on failure.
  *
@@ -313,6 +316,24 @@ static void pntr_nuklear_free(nk_handle handle, void *old) {
     }
 }
 
+#ifndef PNTR_NUKLEAR_FONT_CACHE_SIZE
+#define PNTR_NUKLEAR_FONT_CACHE_SIZE 8
+#endif
+
+/**
+ * A copy of a pntr_font scaled up for drawing text at the context's scale, and tinted
+ * to the text's color, so it can be drawn without tinting every pixel again.
+ *
+ * @internal
+ */
+typedef struct _pntr_nuklear_scaled_font {
+    /** The caller's font that was scaled, or NULL when the slot is empty. */
+    pntr_font* source;
+    float scale;
+    pntr_color color;
+    pntr_font* scaled;
+} _pntr_nuklear_scaled_font;
+
 /**
  * The memory behind every context made by pntr_load_nuklear(). The context comes
  * first, so a struct nk_context* can be cast back to it.
@@ -331,7 +352,76 @@ typedef struct _pntr_nuklear_context {
 
     /** How many seconds repeatKey has been held down for, less the repeats already sent. */
     float repeatTime;
+
+    /** Scaled fonts, so scaled text is not rendered to a new image every frame. */
+    _pntr_nuklear_scaled_font scaledFonts[PNTR_NUKLEAR_FONT_CACHE_SIZE];
+
+    /** The slot to evict next when the cache is full. */
+    int scaledFontsNext;
 } _pntr_nuklear_context;
+
+/**
+ * Unload every scaled font that the context has cached.
+ *
+ * @internal
+ */
+static void _pntr_nuklear_clear_scaled_fonts(_pntr_nuklear_context* state) {
+    for (int i = 0; i < PNTR_NUKLEAR_FONT_CACHE_SIZE; i++) {
+        if (state->scaledFonts[i].source != NULL) {
+            pntr_unload_font(state->scaledFonts[i].scaled);
+        }
+        state->scaledFonts[i].source = NULL;
+        state->scaledFonts[i].scale = 0.0f;
+        state->scaledFonts[i].color.value = 0;
+        state->scaledFonts[i].scaled = NULL;
+    }
+    state->scaledFontsNext = 0;
+}
+
+/**
+ * Find the given font scaled to the given scale and tinted to the given color, making and
+ * caching it when it is not cached yet. Once full, the cache evicts its slots in turn.
+ *
+ * @internal
+ *
+ * @return The scaled font, owned by the cache, or NULL if it could not be scaled.
+ */
+static pntr_font* _pntr_nuklear_scaled_font_get(_pntr_nuklear_context* state, pntr_font* font, float scale, pntr_color color) {
+    for (int i = 0; i < PNTR_NUKLEAR_FONT_CACHE_SIZE; i++) {
+        if (state->scaledFonts[i].source == font && state->scaledFonts[i].scale == scale && state->scaledFonts[i].color.value == color.value) {
+            return state->scaledFonts[i].scaled;
+        }
+    }
+
+    // Nearest neighbour keeps pixel fonts crisp.
+    pntr_font* scaled = pntr_font_scale(font, scale, scale, PNTR_FILTER_NEARESTNEIGHBOR);
+    if (scaled == NULL) {
+        return NULL;
+    }
+
+    // Tinting the atlas once gives the same pixels as tinting each one as it is drawn.
+    pntr_image_color_tint(scaled->atlas, color);
+
+    // Take an empty slot, or evict the next one in turn.
+    int slot = -1;
+    for (int i = 0; i < PNTR_NUKLEAR_FONT_CACHE_SIZE; i++) {
+        if (state->scaledFonts[i].source == NULL) {
+            slot = i;
+            break;
+        }
+    }
+    if (slot < 0) {
+        slot = state->scaledFontsNext;
+        state->scaledFontsNext = (slot + 1) % PNTR_NUKLEAR_FONT_CACHE_SIZE;
+        pntr_unload_font(state->scaledFonts[slot].scaled);
+    }
+
+    state->scaledFonts[slot].source = font;
+    state->scaledFonts[slot].scale = scale;
+    state->scaledFonts[slot].color = color;
+    state->scaledFonts[slot].scaled = scaled;
+    return scaled;
+}
 
 #ifdef PNTR_APP_API
 /**
@@ -513,6 +603,8 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
     state->scale = 1.0f;
     state->repeatKey = 0;
     state->repeatTime = 0.0f;
+    PNTR_MEMSET(state->scaledFonts, 0, sizeof(state->scaledFonts));
+    state->scaledFontsNext = 0;
 
     // Let Nuklear know that it may now process events.
     nk_input_begin(ctx);
@@ -530,8 +622,9 @@ PNTR_NUKLEAR_API void pntr_unload_nuklear(struct nk_context* ctx) {
     nk_input_end(ctx);
     nk_clear(ctx);
 
-    // Unload the nuklear context.
+    // Unload the nuklear context, and the scaled fonts it cached.
     nk_free(ctx);
+    _pntr_nuklear_clear_scaled_fonts((_pntr_nuklear_context*)ctx);
 
     // Unload the memory
     pntr_unload_memory(ctx);
@@ -1038,8 +1131,15 @@ PNTR_NUKLEAR_API void pntr_draw_nuklear(pntr_image* dst, struct nk_context* ctx)
                     break;
                 }
 
-                // pntr fonts are rasterized at a fixed size, so render the text once
-                // and scale the result. Nearest neighbour keeps pixel fonts crisp.
+                // pntr fonts are rasterized at a fixed size, so draw with a scaled copy
+                // of the font, already tinted and cached on the context.
+                pntr_font* scaledFont = _pntr_nuklear_scaled_font_get((_pntr_nuklear_context*)ctx, font, scale, color);
+                if (scaledFont != NULL) {
+                    pntr_draw_text(dst, scaledFont, (const char*)text->string, x, y, PNTR_WHITE);
+                    break;
+                }
+
+                // Failing that, render the text once and scale the result.
                 pntr_image* rendered = pntr_gen_image_text(font, (const char*)text->string, color, PNTR_BLANK);
                 if (rendered != NULL) {
                     pntr_draw_image_scaled(dst, rendered, x, y, scale, scale, 0.0f, 0.0f, PNTR_FILTER_NEARESTNEIGHBOR, PNTR_WHITE);
@@ -1127,7 +1227,12 @@ PNTR_NUKLEAR_API void pntr_nuklear_set_scale(struct nk_context* ctx, float scale
     if (ctx == NULL || !(scale > 0.0f)) {
         return;
     }
-    ((_pntr_nuklear_context*)ctx)->scale = scale;
+    _pntr_nuklear_context* state = (_pntr_nuklear_context*)ctx;
+    if (state->scale != scale) {
+        // The cached fonts were scaled for the old scale.
+        _pntr_nuklear_clear_scaled_fonts(state);
+    }
+    state->scale = scale;
 }
 
 PNTR_NUKLEAR_API float pntr_nuklear_get_scale(struct nk_context* ctx) {

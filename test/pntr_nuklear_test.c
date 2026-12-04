@@ -56,6 +56,27 @@ static void pntr_nuklear_test_gui(struct nk_context* ctx) {
 }
 
 /**
+ * Save the image to the build dir, and assert it matches the tracked golden pixel for pixel.
+ * To regenerate a golden, copy the build dir's file over the one in test/.
+ */
+static void pntr_nuklear_test_golden(pntr_image* image, const char* fileName, const char* expectedPath) {
+    PNTR_ASSERT(pntr_save_image(image, fileName));
+    pntr_image* expected = pntr_load_image(expectedPath);
+    PNTR_ASSERT(expected);
+    PNTR_ASSERT(expected->width == image->width);
+    PNTR_ASSERT(expected->height == image->height);
+    for (int y = 0; y < image->height; y++) {
+        for (int x = 0; x < image->width; x++) {
+            if (pntr_image_get_color(image, x, y).value != pntr_image_get_color(expected, x, y).value) {
+                fprintf(stderr, "%s differs from %s at (%d, %d)\n", fileName, expectedPath, x, y);
+            }
+            PNTR_ASSERT(pntr_image_get_color(image, x, y).value == pntr_image_get_color(expected, x, y).value);
+        }
+    }
+    pntr_unload_image(expected);
+}
+
+/**
  * nk_push_custom() callback that fills its bounds on the given canvas.
  */
 static void pntr_nuklear_test_custom(void* canvas, short x, short y, unsigned short w, unsigned short h, nk_handle data) {
@@ -85,24 +106,8 @@ int main(void) {
     // Render to the image
     pntr_draw_nuklear(image, ctx);
 
-    // Save the image to the build dir, and compare it with the tracked golden.
-    // To regenerate the golden, copy the build dir's pntr_nuklear_test.png over test/pntr_nuklear_test.png.
-    PNTR_ASSERT(pntr_save_image(image, "pntr_nuklear_test.png"));
-    {
-        pntr_image* expected = pntr_load_image(PNTR_NUKLEAR_TEST_EXPECTED);
-        PNTR_ASSERT(expected);
-        PNTR_ASSERT(expected->width == image->width);
-        PNTR_ASSERT(expected->height == image->height);
-        for (int y = 0; y < image->height; y++) {
-            for (int x = 0; x < image->width; x++) {
-                if (pntr_image_get_color(image, x, y).value != pntr_image_get_color(expected, x, y).value) {
-                    fprintf(stderr, "pntr_nuklear_test.png differs from %s at (%d, %d)\n", PNTR_NUKLEAR_TEST_EXPECTED, x, y);
-                }
-                PNTR_ASSERT(pntr_image_get_color(image, x, y).value == pntr_image_get_color(expected, x, y).value);
-            }
-        }
-        pntr_unload_image(expected);
-    }
+    // Compare it with the tracked golden.
+    pntr_nuklear_test_golden(image, "pntr_nuklear_test.png", PNTR_NUKLEAR_TEST_EXPECTED);
 
     // pntr_draw_nuklear() must leave the clip region alone, so that whatever the
     // caller draws afterwards is not silently cropped to a Nuklear window.
@@ -370,6 +375,96 @@ int main(void) {
             pntr_unload_image(target);
         }
         pntr_nuklear_set_scale(ctx, 1.0f);
+    }
+
+    // Scaled text is drawn with a cached, scaled copy of the font, which looks the same as
+    // scaling the rendered text did, and is reused rather than made again every frame.
+    {
+        struct nk_context* scaled = pntr_load_nuklear(font);
+        PNTR_ASSERT(scaled);
+        _pntr_nuklear_context* state = (_pntr_nuklear_context*)scaled;
+        for (int i = 0; i < PNTR_NUKLEAR_FONT_CACHE_SIZE; i++) {
+            PNTR_ASSERT(state->scaledFonts[i].source == NULL);
+        }
+
+        pntr_nuklear_set_scale(scaled, 2.0f);
+        pntr_image* target = pntr_gen_image_color(640, 440, PNTR_RAYWHITE);
+        PNTR_ASSERT(target);
+        pntr_nuklear_test_gui(scaled);
+        pntr_draw_nuklear(target, scaled);
+        pntr_nuklear_test_golden(target, "pntr_nuklear_test_scale2.png", PNTR_NUKLEAR_TEST_EXPECTED_SCALE2);
+
+        // Each text color the GUI used took a slot of its own, all for the one font.
+        pntr_font* cached[PNTR_NUKLEAR_FONT_CACHE_SIZE];
+        int used = 0;
+        for (int i = 0; i < PNTR_NUKLEAR_FONT_CACHE_SIZE; i++) {
+            cached[i] = state->scaledFonts[i].scaled;
+            if (state->scaledFonts[i].source != NULL) {
+                PNTR_ASSERT(state->scaledFonts[i].source == font);
+                PNTR_ASSERT(state->scaledFonts[i].scale == 2.0f);
+                PNTR_ASSERT(cached[i] != NULL);
+                used++;
+            }
+        }
+        PNTR_ASSERT(used > 0);
+        PNTR_ASSERT(state->scaledFontsNext == 0);
+
+        // Drawing again at the same scale reuses them, without making or evicting any.
+        pntr_nuklear_test_gui(scaled);
+        pntr_draw_nuklear(target, scaled);
+        pntr_nuklear_test_golden(target, "pntr_nuklear_test_scale2.png", PNTR_NUKLEAR_TEST_EXPECTED_SCALE2);
+        for (int i = 0; i < PNTR_NUKLEAR_FONT_CACHE_SIZE; i++) {
+            PNTR_ASSERT(state->scaledFonts[i].scaled == cached[i]);
+        }
+        PNTR_ASSERT(state->scaledFontsNext == 0);
+
+        // The same font and scale in two colors takes two slots, and each is found again.
+        pntr_nuklear_set_scale(scaled, 1.5f);
+        pntr_font* red = _pntr_nuklear_scaled_font_get(state, font, 1.5f, PNTR_RED);
+        pntr_font* green = _pntr_nuklear_scaled_font_get(state, font, 1.5f, PNTR_GREEN);
+        PNTR_ASSERT(red != NULL && green != NULL && red != green);
+        PNTR_ASSERT(state->scaledFonts[0].scaled == red);
+        PNTR_ASSERT(state->scaledFonts[1].scaled == green);
+        PNTR_ASSERT(_pntr_nuklear_scaled_font_get(state, font, 1.5f, PNTR_RED) == red);
+        PNTR_ASSERT(_pntr_nuklear_scaled_font_get(state, font, 1.5f, PNTR_GREEN) == green);
+
+        // More fonts than there are slots evict the oldest in turn, rather than growing.
+        #define PNTR_NUKLEAR_TEST_FONTS (PNTR_NUKLEAR_FONT_CACHE_SIZE + 2)
+        pntr_font* fonts[PNTR_NUKLEAR_TEST_FONTS];
+        for (int i = 0; i < PNTR_NUKLEAR_TEST_FONTS; i++) {
+            fonts[i] = pntr_font_copy(font);
+            PNTR_ASSERT(fonts[i]);
+            PNTR_ASSERT(_pntr_nuklear_scaled_font_get(state, fonts[i], 1.5f, PNTR_RED) != NULL);
+        }
+        for (int i = 0; i < PNTR_NUKLEAR_FONT_CACHE_SIZE; i++) {
+            // The red and green fonts were in slots 0 and 1, then fonts[0] and fonts[1]
+            // went in slots 2 and 3, so those four were the ones evicted.
+            pntr_font* source = state->scaledFonts[i].source;
+            PNTR_ASSERT(source != NULL && source != font && source != fonts[0] && source != fonts[1]);
+            PNTR_ASSERT(state->scaledFonts[i].scaled != NULL);
+        }
+        PNTR_ASSERT(state->scaledFonts[0].source == fonts[PNTR_NUKLEAR_FONT_CACHE_SIZE - 2]);
+        PNTR_ASSERT(state->scaledFonts[3].source == fonts[PNTR_NUKLEAR_FONT_CACHE_SIZE + 1]);
+        PNTR_ASSERT(state->scaledFontsNext == 4);
+
+        // Changing the scale leaves every cached font stale, so they are all unloaded.
+        pntr_nuklear_set_scale(scaled, 3.0f);
+        for (int i = 0; i < PNTR_NUKLEAR_FONT_CACHE_SIZE; i++) {
+            PNTR_ASSERT(state->scaledFonts[i].source == NULL);
+            PNTR_ASSERT(state->scaledFonts[i].scaled == NULL);
+        }
+
+        // Unloading the context unloads whatever it still has cached.
+        pntr_nuklear_test_gui(scaled);
+        pntr_draw_nuklear(target, scaled);
+        PNTR_ASSERT(state->scaledFonts[0].source == font);
+        PNTR_ASSERT(state->scaledFonts[0].scale == 3.0f);
+        pntr_unload_nuklear(scaled);
+
+        for (int i = 0; i < PNTR_NUKLEAR_TEST_FONTS; i++) {
+            pntr_unload_font(fonts[i]);
+        }
+        pntr_unload_image(target);
     }
 
     // A font set with nk_style_set_font() belongs to the caller, so unloading the

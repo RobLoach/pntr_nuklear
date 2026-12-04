@@ -102,6 +102,7 @@ Define these before including `pntr_nuklear.h` to change how it behaves:
 | `PNTR_NUKLEAR_DOUBLE_CLICK_TIME` | `0.3f` | Seconds between two left clicks for them to count as a double click. |
 | `PNTR_NUKLEAR_KEY_REPEAT_DELAY` | `0.5f` | Seconds a key is held down before it starts repeating. Applies to Backspace, Delete, Enter, the arrow keys and keys that type a character. |
 | `PNTR_NUKLEAR_KEY_REPEAT_RATE` | `0.05f` | Seconds between each repeat of a held key, once it has started repeating. |
+| `PNTR_NUKLEAR_FONT_CACHE_SIZE` | `8` | Scaled copies of fonts each context keeps for drawing text while scaled, one for each font and text color. Raise it when drawing with more font and color pairs than this at once. |
 | `PNTR_NUKLEAR_MAX_POLYGON_POINTS` | `64` | Most points drawn for a filled polygon. Debug builds assert when a polygon has more. |
 | `PNTR_NUKLEAR_CURVE_SEGMENTS` | `22` | Line segments used to draw each curve. |
 | `PNTR_NUKLEAR_DRAW_TEXT_BACKGROUND` | Not defined | Fill the background behind text. Nuklear draws widget backgrounds itself, so this is off by default. |
@@ -116,7 +117,7 @@ Use `pntr_nuklear_set_scale()` to draw the GUI bigger or smaller. Nuklear keeps 
 pntr_nuklear_set_scale(ctx, 2.0f);
 ```
 
-Fonts are rasterized at a fixed size, so scaled text is drawn by scaling the rendered text, rather than at a higher resolution.
+Fonts are rasterized at a fixed size, so scaled text is drawn with a copy of the font that is scaled and tinted to the text's color, rather than at a higher resolution. These copies are cached by the font's address and the text color, so the `pntr_font` behind any font given to `nk_style_set_font()` or `nk_style_push_font()` must outlive the context too.
 
 ### Images
 

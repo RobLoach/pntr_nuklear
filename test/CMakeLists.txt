@@ -16,8 +16,11 @@ target_link_libraries(pntr_nuklear_test PUBLIC
     pntr_nuklear
 )
 
-# The tracked render to compare against, readable from any working directory.
-target_compile_definitions(pntr_nuklear_test PRIVATE PNTR_NUKLEAR_TEST_EXPECTED="${CMAKE_CURRENT_SOURCE_DIR}/pntr_nuklear_test.png")
+# The tracked renders to compare against, readable from any working directory.
+target_compile_definitions(pntr_nuklear_test PRIVATE
+    PNTR_NUKLEAR_TEST_EXPECTED="${CMAKE_CURRENT_SOURCE_DIR}/pntr_nuklear_test.png"
+    PNTR_NUKLEAR_TEST_EXPECTED_SCALE2="${CMAKE_CURRENT_SOURCE_DIR}/pntr_nuklear_test_scale2.png"
+)
 
 # pntr_nuklear_test_input
 # Drives pntr_nuklear_update() through pntr_app's CLI platform, without a terminal.
