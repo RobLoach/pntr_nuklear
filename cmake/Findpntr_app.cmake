@@ -3,6 +3,6 @@ include(FetchContent)
 FetchContent_Declare(
     pntr_app
     GIT_REPOSITORY https://github.com/robloach/pntr_app.git
-    GIT_TAG ab99a8d3c66941d33a6078de4fb692c60f774955
+    GIT_TAG a0dbd9b39206739be1d52f741dd4b04c376f7f9c
 )
 FetchContent_MakeAvailable(pntr_app)

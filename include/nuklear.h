@@ -5,14 +5,14 @@
  *
  * UPSTREAM:
  *     https://github.com/Immediate-Mode-UI/Nuklear
- *     commit 9f7750296f176e506c2b24ff55bc24495e2db750
+ *     commit 4a6686d7460b1d2d5c4aae0c1e5d5e4c80c82f87
  *
  * This is the single source of truth for Nuklear in this project: pntr_nuklear.h
  * includes "nuklear.h" with quotes, which resolves to this sibling file. Define
  * PNTR_NUKLEAR_NUKLEAR_H before including pntr_nuklear.h to supply your own copy.
  *
- * Note that the VERSION below self-reports v4.13.3, but the commit above is a
- * post-4.13.3 master snapshot. That mismatch originates upstream.
+ * Note that the VERSION below self-reports v4.13.4, but the commit above is a
+ * post-4.13.4 master snapshot. That mismatch originates upstream.
  * ----------------------------------------------------------------------------
  */
 /**
@@ -20,7 +20,7 @@
  * Single-header ANSI C immediate mode cross-platform GUI library.
  *
  * VERSION:
- *     v4.13.3
+ *     v4.13.4
  *
  * HOMEPAGE:
  *     https://github.com/Immediate-Mode-UI/Nuklear/
@@ -29,7 +29,7 @@
  *     This is a minimal state immediate mode graphical user interface toolkit
  *     written in ANSI C and licensed under public domain. It was designed as a simple
  *     embeddable user interface for application and does not have any dependencies,
- *     a default renderbackend or OS window and input handling but instead provides a very modular
+ *     a default render backend or OS window and input handling but instead provides a very modular
  *     library approach by using simple input state for input and draw
  *     commands describing primitive shapes as output. So instead of providing a
  *     layered library that tries to abstract over a number of platform and
@@ -146,7 +146,7 @@
  * NK_COS       | You can define this to 'cosf' or your own cosine implementation replacement. If not nuklear will use its own approximation implementation.
  * NK_STRTOD    | You can define this to `strtod` or your own string to double conversion implementation replacement. If not defined nuklear will use its own imprecise and possibly unsafe version (does not handle nan or infinity!).
  * NK_DTOA      | You can define this to `dtoa` or your own double to string conversion implementation replacement. If not defined nuklear will use its own imprecise and possibly unsafe version (does not handle nan or infinity!).
- * NK_VSNPRINTF | If you define `NK_INCLUDE_STANDARD_VARARGS` as well as `NK_INCLUDE_STANDARD_IO` and want to be safe define this to `vsnprintf` on compilers supporting later versions of C or C++. By default nuklear will check for your stdlib version in C as well as compiler version in C++. if `vsnprintf` is available it will define it to `vsnprintf` directly. If not defined and if you have older versions of C or C++ it will be defined to `vsprintf` which is unsafe.
+ * NK_VSNPRINTF | If you define `NK_INCLUDE_STANDARD_VARARGS` as well as `NK_INCLUDE_STANDARD_IO` and want to be safe define this to `vsnprintf` on compilers supporting later versions of C or C++. By default nuklear will check for your stdlib version in C as well as compiler version in C++. If `vsnprintf` is available it will define it to `vsnprintf` directly. If not defined and if you have older versions of C or C++ it will be defined to `vsprintf` which is unsafe.
  *
  * @warning The following dependencies will pull in the standard C library if not redefined:
  * - NK_ASSERT
@@ -594,6 +594,8 @@ enum nk_symbol_type {
  * \ref nk_clear        | Called at the end of the frame to reset and prepare the context for the next frame
  * \ref nk_free         | Shutdown and free all memory allocated inside the context
  * \ref nk_set_user_data| Utility function to pass user data to draw command
+ * \ref nk_set_display_size | Sets the backend surface size used to keep popups on-screen
+ * \ref nk_set_display_bounds | Sets a display rectangle (non-zero origin) used to keep popups on-screen
  */
 
 #ifdef NK_INCLUDE_DEFAULT_ALLOCATOR
@@ -722,6 +724,48 @@ NK_API void nk_free(struct nk_context*);
  */
 NK_API void nk_set_user_data(struct nk_context*, nk_handle handle);
 #endif
+
+/**
+ * \brief Sets the size of the surface nuklear is drawn into.
+ *
+ * \details
+ * Comboboxes, menus, contextuals and tooltips use this to stay fully visible
+ * instead of being clipped by the OS window / framebuffer. Explicit
+ * `nk_popup_begin` rects are not moved.
+ *
+ * Coordinates must match widget and mouse space (logical window pixels, not
+ * framebuffer pixels on HiDPI). A width or height of 0 disables fitting and is
+ * the default until this is called.
+ *
+ * The value is retained. Call once after `nk_init*` and again whenever the
+ * surface size changes. It does not need to be set every frame.
+ *
+ * ```c
+ * void nk_set_display_size(struct nk_context *ctx, float width, float height);
+ * ```
+ *
+ * \param[in] ctx    Must point to a previously initialized `nk_context` struct
+ * \param[in] width  Surface width in the same space as `nk_input_motion`
+ * \param[in] height Surface height in the same space as `nk_input_motion`
+ */
+NK_API void nk_set_display_size(struct nk_context *ctx, float width, float height);
+
+/**
+ * \brief Sets the rectangle of the surface nuklear is drawn into.
+ *
+ * \details
+ * Same as `nk_set_display_size` but allows a non-zero origin, for example when
+ * the UI is drawn into a sub-rectangle of a window. An empty rectangle
+ * (`w == 0` or `h == 0`) disables fitting.
+ *
+ * ```c
+ * void nk_set_display_bounds(struct nk_context *ctx, struct nk_rect bounds);
+ * ```
+ *
+ * \param[in] ctx     Must point to a previously initialized `nk_context` struct
+ * \param[in] bounds  Surface rectangle in the same space as `nk_input_motion`
+ */
+NK_API void nk_set_display_bounds(struct nk_context *ctx, struct nk_rect bounds);
 /* =============================================================================
  *
  *                                  INPUT
@@ -2823,7 +2867,7 @@ NK_API void nk_spacer(struct nk_context *ctx);
  * Groups are basically windows inside windows. They allow to subdivide space
  * in a window to layout widgets as a group. Almost all more complex widget
  * layouting requirements can be solved using groups and basic layouting
- * fuctionality. Groups just like windows are identified by an unique name and
+ * functionality. Groups just like windows are identified by an unique name and
  * internally keep track of scrollbar offsets by default. However additional
  * versions are provided to directly manage the scrollbar.
  *
@@ -2949,7 +2993,7 @@ NK_API void nk_group_end(struct nk_context*);
 
 /**
  * # # nk_group_scrolled_offset_begin
- * starts a new widget group. requires a previous layouting function to specify
+ * starts a new widget group. Requires a previous layouting function to specify
  * a size. Does not keep track of scrollbar.
  * ```c
  * nk_bool nk_group_scrolled_offset_begin(struct nk_context*, nk_uint *x_offset, nk_uint *y_offset, const char *title, nk_flags flags);
@@ -3092,7 +3136,7 @@ NK_API void nk_group_set_scroll(struct nk_context*, const char *id, nk_uint x_of
  * nk_tree_pop                 | Ends a collapsible UI section
  * nk_tree_state_push          | Start a collapsible UI section with external state management
  * nk_tree_state_image_push    | Start a collapsible UI section with image and label header and external state management
- * nk_tree_state_pop           | Ends a collapsabale UI section
+ * nk_tree_state_pop           | Ends a collapsible UI section
  *
  * # nk_tree_type
  * Flag            | Description
@@ -3116,7 +3160,7 @@ NK_API void nk_group_set_scroll(struct nk_context*, const char *id, nk_uint x_of
  * Parameter   | Description
  * ------------|-----------------------------------------------------------
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct
- * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapseable UI section or tree node
+ * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapsible UI section or tree node
  * \param[in] title   | Label printed in the tree header
  * \param[in] state   | Initial tree state value out of nk_collapse_states
  *
@@ -3134,7 +3178,7 @@ NK_API void nk_group_set_scroll(struct nk_context*, const char *id, nk_uint x_of
  * Parameter   | Description
  * ------------|-----------------------------------------------------------
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct
- * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapseable UI section or tree node
+ * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapsible UI section or tree node
  * \param[in] title   | Label printed in the tree header
  * \param[in] state   | Initial tree state value out of nk_collapse_states
  * \param[in] id      | Loop counter index if this function is called in a loop
@@ -3154,7 +3198,7 @@ NK_API void nk_group_set_scroll(struct nk_context*, const char *id, nk_uint x_of
  * Parameter   | Description
  * ------------|-----------------------------------------------------------
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct
- * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapseable UI section or tree node
+ * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapsible UI section or tree node
  * \param[in] title   | Label printed in the tree header
  * \param[in] state   | Initial tree state value out of nk_collapse_states
  * \param[in] hash    | Memory block or string to generate the ID from
@@ -3179,7 +3223,7 @@ NK_API nk_bool nk_tree_push_hashed(struct nk_context*, enum nk_tree_type, const 
  * Parameter   | Description
  * ------------|-----------------------------------------------------------
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct
- * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapseable UI section or tree node
+ * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapsible UI section or tree node
  * \param[in] img     | Image to display inside the header on the left of the label
  * \param[in] title   | Label printed in the tree header
  * \param[in] state   | Initial tree state value out of nk_collapse_states
@@ -3200,7 +3244,7 @@ NK_API nk_bool nk_tree_push_hashed(struct nk_context*, enum nk_tree_type, const 
  * Parameter   | Description
  * ------------|-----------------------------------------------------------
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct
- * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapseable UI section or tree node
+ * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapsible UI section or tree node
  * \param[in] img     | Image to display inside the header on the left of the label
  * \param[in] title   | Label printed in the tree header
  * \param[in] state   | Initial tree state value out of nk_collapse_states
@@ -3221,7 +3265,7 @@ NK_API nk_bool nk_tree_push_hashed(struct nk_context*, enum nk_tree_type, const 
  * Parameter   | Description
  * ------------|-----------------------------------------------------------
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct
- * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapseable UI section or tree node
+ * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapsible UI section or tree node
  * \param[in] img     | Image to display inside the header on the left of the label
  * \param[in] title   | Label printed in the tree header
  * \param[in] state   | Initial tree state value out of nk_collapse_states
@@ -3235,7 +3279,7 @@ NK_API nk_bool nk_tree_image_push_hashed(struct nk_context*, enum nk_tree_type, 
 
 /**
  * # # nk_tree_pop
- * Ends a collapsabale UI section
+ * Ends a collapsible UI section
  * ```c
  * void nk_tree_pop(struct nk_context*);
  * ```
@@ -3256,7 +3300,7 @@ NK_API void nk_tree_pop(struct nk_context*);
  * Parameter   | Description
  * ------------|-----------------------------------------------------------
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct after calling `nk_tree_xxx_push_xxx`
- * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapseable UI section or tree node
+ * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapsible UI section or tree node
  * \param[in] title   | Label printed in the tree header
  * \param[in] state   | Persistent state to update
  *
@@ -3275,7 +3319,7 @@ NK_API nk_bool nk_tree_state_push(struct nk_context*, enum nk_tree_type, const c
  * ------------|-----------------------------------------------------------
  * \param[in] ctx     | Must point to an previously initialized `nk_context` struct after calling `nk_tree_xxx_push_xxx`
  * \param[in] img     | Image to display inside the header on the left of the label
- * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapseable UI section or tree node
+ * \param[in] type    | Value from the nk_tree_type section to visually mark a tree node header as either a collapsible UI section or tree node
  * \param[in] title   | Label printed in the tree header
  * \param[in] state   | Persistent state to update
  *
@@ -5802,6 +5846,8 @@ struct nk_popup_state {
     unsigned con_count, con_old;
     unsigned active_con;
     struct nk_rect header;
+    float last_h; /**< last frame's content height; used to flip without a gap */
+    nk_bool pinned_up; /**< keep drop-up once chosen so expand/collapse does not jump */
 };
 
 struct nk_edit_state {
@@ -6011,6 +6057,9 @@ struct nk_context {
     enum nk_button_behavior button_behavior;
     struct nk_configuration_stacks stacks;
     float delta_time_seconds;
+    /** surface nuklear is drawn into, in widget/mouse space.
+     *  `w == 0` or `h == 0` means unset (popup fitting disabled). */
+    struct nk_rect display_bounds;
 
 /* private:
     should only be accessed if you
@@ -6376,6 +6425,12 @@ NK_LIB void nk_panel_alloc_space(struct nk_rect *bounds, const struct nk_context
 NK_LIB void nk_layout_peek(struct nk_rect *bounds, const struct nk_context *ctx);
 
 /* popup */
+enum nk_popup_fit {
+    NK_POPUP_FIT_FLIP,    /* combo, menu: flip around the trigger */
+    NK_POPUP_FIT_SLIDE,   /* contextual: slide to stay on-screen */
+    NK_POPUP_FIT_TOOLTIP  /* tooltip: flip around cursor, then slide */
+};
+NK_LIB struct nk_rect nk_fit_popup_rect(const struct nk_context *ctx, struct nk_rect body, struct nk_rect anchor, enum nk_popup_fit fit, float known_h, nk_bool stay_up);
 NK_LIB nk_bool nk_nonblock_begin(struct nk_context *ctx, nk_flags flags, struct nk_rect body, struct nk_rect header, enum nk_panel_type panel_type);
 
 /* text */
@@ -8931,11 +8986,11 @@ nk_str_append_str_utf8(struct nk_str *str, const char *text)
     nk_rune unicode;
     if (!str || !text) return 0;
 
-    glyph_len = byte_len = nk_utf_decode(text+byte_len, &unicode, 4);
+    glyph_len = nk_utf_decode(text, &unicode, 4);
     while (unicode != '\0' && glyph_len) {
-        glyph_len = nk_utf_decode(text+byte_len, &unicode, 4);
         byte_len += glyph_len;
         num_runes++;
+        glyph_len = nk_utf_decode(text+byte_len, &unicode, 4);
     }
     nk_str_append_text_char(str, text, byte_len);
     return num_runes;
@@ -9059,11 +9114,11 @@ nk_str_insert_str_utf8(struct nk_str *str, int pos, const char *text)
     nk_rune unicode;
     if (!str || !text) return 0;
 
-    glyph_len = byte_len = nk_utf_decode(text+byte_len, &unicode, 4);
+    glyph_len = nk_utf_decode(text, &unicode, 4);
     while (unicode != '\0' && glyph_len) {
-        glyph_len = nk_utf_decode(text+byte_len, &unicode, 4);
         byte_len += glyph_len;
         num_runes++;
+        glyph_len = nk_utf_decode(text+byte_len, &unicode, 4);
     }
     nk_str_insert_at_rune(str, pos, text, byte_len);
     return num_runes;
@@ -9121,14 +9176,14 @@ nk_str_remove_runes(struct nk_str *str, int len)
     NK_ASSERT(len >= 0);
     if (!str || len < 0) return;
     if (len >= str->len) {
-        str->len = 0;
+        nk_str_clear(str);
         return;
     }
 
     index = str->len - len;
     begin = nk_str_at_rune(str, index, &unicode, &len);
     end = (const char*)str->buffer.memory.ptr + str->buffer.allocated;
-    nk_str_remove_chars(str, (int)(end-begin)+1);
+    nk_str_remove_chars(str, (int)(end-begin));
 }
 NK_API void
 nk_str_delete_chars(struct nk_str *s, int pos, int len)
@@ -9324,6 +9379,7 @@ nk_command_buffer_init(struct nk_command_buffer *cb,
     NK_ASSERT(b);
     if (!cb || !b) return;
     cb->base = b;
+    cb->clip = nk_null_rect;
     cb->use_clipping = (int)clip;
     cb->begin = b->allocated;
     cb->end = b->allocated;
@@ -10301,7 +10357,6 @@ nk_draw_list_stroke_poly_line(struct nk_draw_list *list, const struct nk_vec2 *p
     nk_draw_list_push_userdata(list, list->userdata);
 #endif
 
-    color.a = (nk_byte)((float)color.a * list->config.global_alpha);
     nk_color_fv(&col.r, color);
     col_trans = col;
     col_trans.a = 0;
@@ -17042,7 +17097,7 @@ nk_font_baker_memory(nk_size *temp, int *glyph_count,
     *glyph_count = 0;
     for (iter = config_list; iter; iter = iter->next) {
         i = iter;
-        do {if (!i->range) iter->range = nk_font_default_glyph_ranges();
+        do {if (!i->range) i->range = nk_font_default_glyph_ranges();
             range_count = nk_range_count(i->range);
             total_range_count += range_count;
             *glyph_count += nk_range_glyph_count(i->range, range_count);
@@ -17462,6 +17517,8 @@ nk_font_init(struct nk_font *font, float pixel_height,
     font->texture = atlas;
     font->fallback_codepoint = fallback_codepoint;
     font->fallback = nk_font_find_glyph(font, fallback_codepoint);
+    if (!font->fallback)
+        font->fallback = font->glyphs;
 
     font->handle.height = font->info.height * font->scale;
     font->handle.width = nk_font_text_width;
@@ -18538,7 +18595,7 @@ nk_input_is_mouse_hovering_still_rect(const struct nk_input *i, struct nk_rect r
  * \param[in|out] timer | Must point to a float used to track the total seconds hovered across frames
  * \param[in] delay     | The wait time in seconds
  *
- * \returns `true` if the the mouse has hovered long enough, `false otherwise`
+ * \returns `true` if the mouse has hovered long enough, `false otherwise`
  */
 NK_API nk_bool
 nk_input_is_mouse_hovering_delay_rect(const struct nk_context *ctx, struct nk_rect rect, float* timer, float delay)
@@ -18571,7 +18628,7 @@ nk_input_is_mouse_hovering_delay_rect(const struct nk_context *ctx, struct nk_re
  * \param[in|out] timer | Must point to a float used to track the total seconds hovered across frames
  * \param[in] delay     | The wait time in seconds
  *
- * \returns `true` if the the mouse has hovered without moving long enough, `false otherwise`
+ * \returns `true` if the mouse has hovered without moving long enough, `false otherwise`
  */
 NK_API nk_bool
 nk_input_is_mouse_hovering_still_delay_rect(const struct nk_context *ctx, struct nk_rect rect, float* timer, float delay)
@@ -18612,7 +18669,7 @@ nk_input_is_mouse_hovering_still_delay_rect(const struct nk_context *ctx, struct
  * \param[in] delay     | The wait time in seconds
  * \param[in|out] clicked | Must point to an nk_bool used to indicate whether the item in question has been clicked (reset to false internally on mouse motion)
  *
- * \returns `true` if the the mouse has hovered without moving long enough, `false otherwise`
+ * \returns `true` if the mouse has hovered without moving long enough, `false otherwise`
  */
 NK_API nk_bool
 nk_input_is_mouse_hovering_still_delay_clicked_rect(const struct nk_context *ctx, struct nk_rect rect, float* timer, float delay, nk_bool* clicked)
@@ -19693,6 +19750,27 @@ nk_set_user_data(struct nk_context *ctx, nk_handle handle)
 }
 #endif
 NK_API void
+nk_set_display_size(struct nk_context *ctx, float width, float height)
+{
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    if (width < 0) width = 0;
+    if (height < 0) height = 0;
+    ctx->display_bounds.x = 0;
+    ctx->display_bounds.y = 0;
+    ctx->display_bounds.w = width;
+    ctx->display_bounds.h = height;
+}
+NK_API void
+nk_set_display_bounds(struct nk_context *ctx, struct nk_rect bounds)
+{
+    NK_ASSERT(ctx);
+    if (!ctx) return;
+    if (bounds.w < 0) bounds.w = 0;
+    if (bounds.h < 0) bounds.h = 0;
+    ctx->display_bounds = bounds;
+}
+NK_API void
 nk_free(struct nk_context *ctx)
 {
     NK_ASSERT(ctx);
@@ -20758,6 +20836,16 @@ nk_panel_end(struct nk_context *ctx)
     }
     window->flags = layout->flags;
 
+    /* remember unclamped content height so next frame can flip using the
+     * real size, not the display-clamped window (that caused flicker). */
+    if (window->parent && ((int)layout->type & (int)NK_PANEL_SET_POPUP) &&
+        !(layout->flags & NK_WINDOW_MINIMIZED))
+    {
+        float content_h = (layout->at_y + layout->footer_height) - window->bounds.y;
+        if (content_h > 0)
+            window->parent->popup.last_h = content_h;
+    }
+
     /* property garbage collector */
     if (window->property.active && window->property.old != window->property.seq &&
         window->property.active == window->property.prev) {
@@ -21480,6 +21568,113 @@ nk_rule_horizontal(struct nk_context *ctx, struct nk_color color, nk_bool roundi
  *                              POPUP
  *
  * ===============================================================*/
+NK_LIB struct nk_rect
+nk_fit_popup_rect(const struct nk_context *ctx, struct nk_rect body,
+    struct nk_rect anchor, enum nk_popup_fit fit, float known_h,
+    nk_bool stay_up)
+{
+    struct nk_rect d;
+    float overlap;
+    float space_below;
+    float space_above;
+    float d_right;
+    float d_bottom;
+    float req_h;
+    float need_h;
+
+    if (!ctx) return body;
+    d = ctx->display_bounds;
+    if (d.w <= 0 || d.h <= 0) return body;
+
+    d_right = d.x + d.w;
+    d_bottom = d.y + d.h;
+    req_h = body.h;
+    /* last_h is unclamped layout height (every row, including those that
+     * would scroll). Combos pass a smaller panel (e.g. 200 with 370px of
+     * items); menus pass a larger max (e.g. 600 with 80px of trees).
+     * Judge the visible panel: min(content, caller max). */
+    if (known_h > req_h)
+        known_h = req_h;
+    need_h = (known_h > 0.0f) ? known_h : req_h;
+    overlap = (anchor.y + anchor.h) - body.y;
+
+    /* horizontal: flip/align, then slide. Do not shrink width; dynamic
+     * rows (e.g. the overview color contextual) size to the panel and
+     * would smush. If the surface is narrower than the popup, clip. */
+    if (fit == NK_POPUP_FIT_FLIP) {
+        if (body.x + body.w > d_right)
+            body.x = anchor.x + anchor.w - body.w;
+    } else if (fit == NK_POPUP_FIT_TOOLTIP) {
+        if (body.x + body.w > d_right) {
+            float flipped = anchor.x - body.w;
+            if (flipped >= d.x)
+                body.x = flipped;
+        }
+    }
+    if (body.x + body.w > d_right)
+        body.x = d_right - body.w;
+    if (body.x < d.x)
+        body.x = d.x;
+
+    space_below = d_bottom - body.y;
+    space_above = anchor.y - d.y;
+    if (space_below < 0.0f) space_below = 0.0f;
+    if (space_above < 0.0f) space_above = 0.0f;
+
+    if (fit == NK_POPUP_FIT_FLIP) {
+        int flip = 0;
+        /* Caller size.y is a maximum (ADVANCED is 600px for expanded trees),
+         * not the current content. Flip only when last frame's actual height
+         * does not fit below. First open (known_h == 0) always drops down.
+         * stay_up keeps a drop-up for the rest of this open so collapsing
+         * a tree does not jump back to a dropdown. */
+        if (stay_up && space_above > 0.0f)
+            flip = 1;
+        else if (known_h > 0.0f && known_h > space_below) {
+            if (known_h <= space_above)
+                flip = 1;
+            else if (space_above > space_below)
+                flip = 1;
+        }
+        if (flip) {
+            float use_h = req_h;
+            if (use_h > space_above) use_h = space_above;
+            if (known_h < use_h) use_h = known_h;
+            if (use_h < 1.0f) use_h = 1.0f;
+            body.y = anchor.y - use_h;
+            if (overlap > 0.0f) body.y += overlap;
+            body.h = use_h;
+        } else if (known_h > space_below) {
+            body.h = (space_below > 1.0f) ? space_below : 1.0f;
+        }
+    } else if (fit == NK_POPUP_FIT_SLIDE) {
+        /* size.y is a maximum, not current content. First open (known_h == 0)
+         * stays on the click; later frames slide only if actual height
+         * does not fit below. Sliding with the max left the DYNAMIC-shrunk
+         * panel floating above the cursor. */
+        if (known_h > 0.0f && known_h > space_below) {
+            body.y = d_bottom - known_h;
+            if (body.y < d.y)
+                body.y = d.y;
+            if (body.y + known_h > d_bottom)
+                body.h = d_bottom - body.y;
+            else body.h = known_h;
+            if (body.h < 1.0f) body.h = 1.0f;
+        }
+    } else {
+        /* tooltip: flip then slide; do not shrink (clipping is acceptable) */
+        if (body.y + need_h > d_bottom) {
+            float flipped = anchor.y - need_h;
+            if (flipped >= d.y)
+                body.y = flipped;
+        }
+        if (body.y + need_h > d_bottom)
+            body.y = d_bottom - need_h;
+        if (body.y < d.y)
+            body.y = d.y;
+    }
+    return body;
+}
 NK_API nk_bool
 nk_popup_begin(struct nk_context *ctx, enum nk_popup_type type,
     const char *title, nk_flags flags, struct nk_rect rect)
@@ -21628,6 +21823,8 @@ nk_nonblock_begin(struct nk_context *ctx,
             root = root->parent;
         }
         win->popup.buf.active = 0;
+        win->popup.last_h = 0;
+        win->popup.pinned_up = nk_false;
         return is_active;
     }
     popup->bounds = body;
@@ -21783,29 +21980,43 @@ nk_contextual_begin(struct nk_context *ctx, nk_flags flags, struct nk_vec2 size,
         if ((!is_open && !is_clicked))
             return 0;
 
-        /* calculate contextual position on click */
+        /* calculate contextual position on click; keep the click as the
+         * anchor every frame (combo/menu re-fit from the trigger). */
         win->popup.active_con = win->popup.con_count;
+        {struct nk_rect anchor;
         if (is_clicked) {
-            body.x = in->mouse.pos.x;
-            body.y = in->mouse.pos.y;
+            anchor.x = in->mouse.pos.x;
+            anchor.y = in->mouse.pos.y;
         } else {
-            body.x = popup->bounds.x;
-            body.y = popup->bounds.y;
+            anchor.x = win->popup.header.x;
+            anchor.y = win->popup.header.y;
         }
-
+        anchor.w = 1;
+        anchor.h = 1;
+        body.x = anchor.x;
+        body.y = anchor.y;
         body.w = size.x;
         body.h = size.y;
 
+        {float known_h = (!is_clicked) ? win->popup.last_h : 0;
+        body = nk_fit_popup_rect(ctx, body, anchor, NK_POPUP_FIT_SLIDE, known_h, nk_false);
+        flags |= NK_WINDOW_NO_SCROLLBAR;
+        /* scrollbar only if actual content does not fit in the display */
+        if (known_h > 0.0f && body.h + 0.5f < known_h)
+            flags &= ~(nk_flags)NK_WINDOW_NO_SCROLLBAR;}
+
         /* start nonblocking contextual popup */
-        ret = nk_nonblock_begin(ctx, flags | NK_WINDOW_NO_SCROLLBAR, body,
+        ret = nk_nonblock_begin(ctx, flags, body,
             null_rect, NK_PANEL_CONTEXTUAL);
-        if (ret) win->popup.type = NK_PANEL_CONTEXTUAL;
-        else {
+        if (ret) {
+            win->popup.type = NK_PANEL_CONTEXTUAL;
+            win->popup.header = anchor;
+        } else {
             win->popup.active_con = 0;
             win->popup.type = NK_PANEL_NONE;
             if (win->popup.win)
                 win->popup.win->flags = 0;
-        }
+        }}
     }
     return ret;
 }
@@ -22066,14 +22277,67 @@ nk_menu_begin(struct nk_context *ctx, struct nk_window *win,
     popup = win->popup.win;
     is_open = popup ? nk_true : nk_false;
     is_active = (popup && (win->popup.name == hash) && win->popup.type == NK_PANEL_MENU);
+    /* Another menu is already open and the pointer is on this title.
+       Take that popup over instead of waiting for a second click. */
+    if (is_open && !is_active &&
+        nk_input_is_mouse_hovering_rect(&ctx->input, header)) {
+        unsigned int clicks = ctx->input.mouse.buttons[NK_BUTTON_LEFT].clicked;
+        ctx->input.mouse.buttons[NK_BUTTON_LEFT].clicked = 0;
+        /* Drop the menu that was drawn earlier this frame so only this one shows. */
+        if (win->popup.buf.active) {
+            void *memory = ctx->memory.memory.ptr;
+            struct nk_command *parent_cmd = nk_ptr_add(struct nk_command, memory, win->popup.buf.parent);
+            struct nk_command *last_cmd = nk_ptr_add(struct nk_command, memory, win->popup.buf.last);
+            if (parent_cmd && last_cmd)
+                parent_cmd->next = last_cmd->next;
+            win->popup.buf.active = nk_false;
+        }
+        is_clicked = nk_true;
+        if (!nk_nonblock_begin(ctx, NK_WINDOW_NO_SCROLLBAR, body, header, NK_PANEL_MENU)) {
+            ctx->input.mouse.buttons[NK_BUTTON_LEFT].clicked = clicks;
+            return 0;
+        }
+        ctx->input.mouse.buttons[NK_BUTTON_LEFT].clicked = clicks;
+        win->popup.type = NK_PANEL_MENU;
+        win->popup.name = hash;
+        return 1;
+    }
     if ((is_clicked && is_open && !is_active) || (is_open && !is_active) ||
         (!is_open && !is_active && !is_clicked)) return 0;
-    if (!nk_nonblock_begin(ctx, NK_WINDOW_NO_SCROLLBAR, body, header, NK_PANEL_MENU))
-        return 0;
+    {nk_flags flags = NK_WINDOW_NO_SCROLLBAR;
+    float known_h = (is_active) ? win->popup.last_h : 0;
+    body = nk_fit_popup_rect(ctx, body, header, NK_POPUP_FIT_FLIP, known_h,
+        is_active && win->popup.pinned_up);
+    win->popup.pinned_up = (body.y < header.y);
+    /* scrollbar only if actual content does not fit in the display */
+    if (known_h > 0.0f && body.h + 0.5f < known_h)
+        flags = 0;
+    if (!nk_nonblock_begin(ctx, flags, body, header, NK_PANEL_MENU))
+        return 0;}
 
     win->popup.type = NK_PANEL_MENU;
     win->popup.name = hash;
     return 1;
+}
+/* An open menu marks the bar read-only. Clear that while the pointer is on
+   this title so it highlights and nk_menu_begin can take the popup over.
+   Call before nk_widget, which is what consumes the title's rectangle. */
+NK_LIB void
+nk_menu_title_hot(struct nk_context *ctx, struct nk_window *win)
+{
+    struct nk_rect peek;
+    struct nk_panel *root;
+    if (!win->popup.win || win->popup.type != NK_PANEL_MENU)
+        return;
+    peek = nk_widget_bounds(ctx);
+    if (!nk_input_is_mouse_hovering_rect(&ctx->input, peek))
+        return;
+    win->flags &= ~(nk_flags)NK_WINDOW_ROM;
+    root = win->layout;
+    while (root) {
+        root->flags &= ~(nk_flags)NK_WINDOW_ROM;
+        root = root->parent;
+    }
 }
 NK_API nk_bool
 nk_menu_begin_text(struct nk_context *ctx, const char *title, int len,
@@ -22092,6 +22356,7 @@ nk_menu_begin_text(struct nk_context *ctx, const char *title, int len,
         return 0;
 
     win = ctx->current;
+    nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
@@ -22122,6 +22387,7 @@ nk_menu_begin_image(struct nk_context *ctx, const char *id, struct nk_image img,
         return 0;
 
     win = ctx->current;
+    nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
@@ -22147,6 +22413,7 @@ nk_menu_begin_symbol(struct nk_context *ctx, const char *id,
         return 0;
 
     win = ctx->current;
+    nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
@@ -22172,6 +22439,7 @@ nk_menu_begin_image_text(struct nk_context *ctx, const char *title, int len,
         return 0;
 
     win = ctx->current;
+    nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
     if (!state) return 0;
     in = (state == NK_WIDGET_ROM || state == NK_WIDGET_DISABLED || win->layout->flags & NK_WINDOW_ROM) ? 0 : &ctx->input;
@@ -22204,6 +22472,7 @@ nk_menu_begin_symbol_text(struct nk_context *ctx, const char *title, int len,
         return 0;
 
     win = ctx->current;
+    nk_menu_title_hot(ctx, win);
     state = nk_widget(&header, ctx);
     if (!state) return 0;
 
@@ -23170,6 +23439,8 @@ nk_tree_base(struct nk_context *ctx, enum nk_tree_type type,
     state = nk_find_value(win, tree_hash);
     if (!state) {
         state = nk_add_value(ctx, win, tree_hash, 0);
+        NK_ASSERT(state);
+        if (!state) return nk_false;
         *state = initial_state;
     }
     return nk_tree_state_base(ctx, type, img, title, (enum nk_collapse_states*)state);
@@ -23358,6 +23629,8 @@ nk_tree_element_base(struct nk_context *ctx, enum nk_tree_type type,
     state = nk_find_value(win, tree_hash);
     if (!state) {
         state = nk_add_value(ctx, win, tree_hash, 0);
+        NK_ASSERT(state);
+        if (!state) return nk_false;
         *state = initial_state;
     } return nk_tree_element_image_push_hashed_base(ctx, type, img, title,
         nk_strlen(title), (enum nk_collapse_states*)state, selected);
@@ -29683,7 +29956,6 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         win->property.name = hash;
         win->property.select_start = *select_begin;
         win->property.select_end = *select_end;
-        win->edit.active = nk_true;
         if (*state == NK_PROPERTY_DRAG) {
             ctx->input.mouse.grab = nk_true;
             ctx->input.mouse.grabbed = nk_true;
@@ -29699,7 +29971,6 @@ nk_property(struct nk_context *ctx, const char *name, struct nk_property_variant
         win->property.select_start = 0;
         win->property.select_end = 0;
         win->property.active = 0;
-        win->edit.active = nk_false;
     }
 }
 NK_API nk_bool
@@ -30043,8 +30314,10 @@ nk_chart_push_slot(struct nk_context *ctx, float value, int slot)
     NK_ASSERT(ctx);
     NK_ASSERT(ctx->current);
     NK_ASSERT(slot >= 0 && slot < NK_CHART_MAX_SLOT);
-    NK_ASSERT(slot < ctx->current->layout->chart.slot);
     if (!ctx || !ctx->current || slot >= NK_CHART_MAX_SLOT) return nk_false;
+    /* nk_chart_begin zeros the chart and returns 0 when the widget is
+     * clipped (e.g. a menu drop-up sized from last frame while a tree
+     * expands). Pushing in that case is a no-op, not a programmer error. */
     if (slot >= ctx->current->layout->chart.slot) return nk_false;
 
     win = ctx->current;
@@ -30386,8 +30659,17 @@ nk_combo_begin(struct nk_context *ctx, struct nk_window *win,
     is_active = (popup && (win->popup.name == hash) && win->popup.type == NK_PANEL_COMBO);
     if ((is_clicked && is_open && !is_active) || (is_open && !is_active) ||
         (!is_open && !is_active && !is_clicked)) return 0;
-    if (!nk_nonblock_begin(ctx, 0, body,
-        (is_clicked && is_open)?nk_rect(0,0,0,0):header, NK_PANEL_COMBO)) return 0;
+    {nk_flags flags = NK_WINDOW_NO_SCROLLBAR;
+    float known_h = (is_active) ? win->popup.last_h : 0;
+    body = nk_fit_popup_rect(ctx, body, header, NK_POPUP_FIT_FLIP, known_h,
+        is_active && win->popup.pinned_up);
+    win->popup.pinned_up = (body.y < header.y);
+    /* scrollbar only if actual content does not fit in the fitted panel
+     * (caller size.y is a max; flipping to last_h must not force a bar) */
+    if (known_h > 0.0f && body.h + 0.5f < known_h)
+        flags = 0;
+    if (!nk_nonblock_begin(ctx, flags, body,
+        (is_clicked && is_open)?nk_rect(0,0,0,0):header, NK_PANEL_COMBO)) return 0;}
 
     win->popup.type = NK_PANEL_COMBO;
     win->popup.name = hash;
@@ -31272,10 +31554,32 @@ nk_tooltip_begin_offset(struct nk_context *ctx, float width, enum nk_tooltip_pos
         NK_ASSERT(0 && "Invalid tooltip position");
     }
 
-    bounds.x = (float)x;
-    bounds.y = (float)y;
-    bounds.w = (float)w;
-    bounds.h = (float)nk_iceilf(nk_null_rect.h);
+    {struct nk_rect screen;
+    struct nk_rect anchor;
+    float known_h = (float)h;
+    float clip_x = win->layout->clip.x;
+    float clip_y = win->layout->clip.y;
+
+    if (win->popup.win && win->popup.type == NK_PANEL_TOOLTIP &&
+        win->popup.last_h > known_h)
+        known_h = win->popup.last_h;
+
+    screen.x = (float)x + clip_x;
+    screen.y = (float)y + clip_y;
+    screen.w = (float)w;
+    screen.h = known_h;
+    anchor.x = in->mouse.pos.x;
+    anchor.y = in->mouse.pos.y;
+    anchor.w = 1;
+    anchor.h = 1;
+    screen = nk_fit_popup_rect(ctx, screen, anchor, NK_POPUP_FIT_TOOLTIP, known_h, nk_false);
+
+    bounds.x = screen.x - clip_x;
+    bounds.y = screen.y - clip_y;
+    bounds.w = screen.w;
+    /* keep a large max so NK_POPUP_DYNAMIC can grow; the fitter only
+     * shrinks h when the tooltip cannot fit on the surface at all */
+    bounds.h = (screen.h + 0.5f < known_h) ? screen.h : (float)nk_iceilf(nk_null_rect.h);}
 
     ret = nk_popup_begin(ctx, NK_POPUP_DYNAMIC,
         "__##Tooltip##__", NK_WINDOW_NO_SCROLLBAR|NK_WINDOW_BORDER, bounds);

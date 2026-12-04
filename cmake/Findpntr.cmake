@@ -2,7 +2,7 @@
 include(FetchContent)
 FetchContent_Declare(
     pntr
-    URL https://github.com/RobLoach/pntr/archive/refs/tags/v0.1.0.zip
-    DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+    GIT_REPOSITORY https://github.com/RobLoach/pntr.git
+    GIT_TAG 8d591d9f777672cf57d00ac76d4fdc9cc9b4d868
 )
 FetchContent_MakeAvailable(pntr)
