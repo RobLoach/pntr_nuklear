@@ -265,6 +265,10 @@ extern "C" {
  */
 static float _pntr_nuklear_text_width(nk_handle font, float height, const char* text, int len) {
     NK_UNUSED(height);
+    // pntr measures the whole string when given a length of 0, but Nuklear expects 0.
+    if (text == NULL || len <= 0) {
+        return 0.0f;
+    }
     pntr_font* pntrFont = (pntr_font*)font.ptr;
     return (float)pntr_measure_text_ex(pntrFont, text, len).x;
 }

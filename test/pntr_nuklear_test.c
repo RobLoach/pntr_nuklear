@@ -69,6 +69,13 @@ int main(void) {
     struct nk_context* ctx = pntr_load_nuklear(font);
     PNTR_ASSERT(ctx);
 
+    // Nuklear asks for the width of zero-length text, and expects 0 rather than the whole string.
+    {
+        const struct nk_user_font* userFont = ctx->style.font;
+        PNTR_ASSERT(userFont->width(userFont->userdata, userFont->height, "abc", 0) == 0.0f);
+        PNTR_ASSERT(userFont->width(userFont->userdata, userFont->height, "abc", 3) > 0.0f);
+    }
+
     pntr_nuklear_test_gui(ctx);
 
     // Build a screen
