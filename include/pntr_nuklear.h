@@ -8,6 +8,14 @@
 *       pntr https://github.com/robloach/pntr
 *       nuklear https://github.com/Immediate-Mode-UI/Nuklear
 *
+*   CONFIGURATION:
+*       Define these before including pntr_nuklear.h. See README.md for the full list.
+*
+*       PNTR_NUKLEAR_KEY_CHAR(app, key, shift)  Turns a pressed pntr_app key into a typed character. US QWERTY by default.
+*       PNTR_NUKLEAR_DOUBLE_CLICK_TIME          Seconds between two clicks for a double click. Default: 0.3f
+*       PNTR_NUKLEAR_KEY_REPEAT_DELAY           Seconds a key is held before it repeats. Default: 0.5f
+*       PNTR_NUKLEAR_KEY_REPEAT_RATE            Seconds between repeats of a held key. Default: 0.05f
+*
 *   LICENSE: zlib/libpng
 *
 *   pntr-nuklear is licensed under an unmodified zlib/libpng license, which is an OSI-certified,
@@ -317,6 +325,12 @@ typedef struct _pntr_nuklear_context {
 
     /** Wraps the caller's pntr_font. Owned by the context, so nk_style_set_font() can swap it out freely. */
     struct nk_user_font font;
+
+    /** The pntr_app_key being held down that repeats, or 0 when there is none. */
+    int repeatKey;
+
+    /** How many seconds repeatKey has been held down for, less the repeats already sent. */
+    float repeatTime;
 } _pntr_nuklear_context;
 
 #ifdef PNTR_APP_API
@@ -406,6 +420,55 @@ static char pntr_nuklear_default_key_char(pntr_app_key key, bool shift) {
 #ifndef PNTR_NUKLEAR_DOUBLE_CLICK_TIME
 #define PNTR_NUKLEAR_DOUBLE_CLICK_TIME 0.3f
 #endif
+
+#ifndef PNTR_NUKLEAR_KEY_REPEAT_DELAY
+#define PNTR_NUKLEAR_KEY_REPEAT_DELAY 0.5f
+#endif
+
+#ifndef PNTR_NUKLEAR_KEY_REPEAT_RATE
+#define PNTR_NUKLEAR_KEY_REPEAT_RATE 0.05f
+#endif
+
+/**
+ * Whether holding the given key down repeats it: the editing and navigation keys,
+ * and any key that types a character.
+ *
+ * @internal
+ */
+static bool _pntr_nuklear_key_repeats(pntr_app* app, pntr_app_key key, bool shift) {
+    // The default PNTR_NUKLEAR_KEY_CHAR() does not use the app.
+    (void)app;
+    switch (key) {
+        case PNTR_APP_KEY_BACKSPACE:
+        case PNTR_APP_KEY_DELETE:
+        case PNTR_APP_KEY_ENTER:
+        case PNTR_APP_KEY_KP_ENTER:
+        case PNTR_APP_KEY_LEFT:
+        case PNTR_APP_KEY_RIGHT:
+        case PNTR_APP_KEY_UP:
+        case PNTR_APP_KEY_DOWN:
+            return true;
+        default:
+            break;
+    }
+    return PNTR_NUKLEAR_KEY_CHAR(app, key, shift) != 0;
+}
+
+/**
+ * Press a Nuklear key again while it is held down.
+ *
+ * pntr_app only reports a key going down once, and NK_KEYSTATE_BASED_INPUT only counts
+ * a press when the state changes. Releasing and pressing it within the frame makes
+ * nk_input_is_key_pressed() report it again. Keys that are not down are left alone.
+ *
+ * @internal
+ */
+static void _pntr_nuklear_key_repeat(struct nk_context* ctx, enum nk_keys key) {
+    if (ctx->input.keyboard.keys[key].down) {
+        nk_input_key(ctx, key, nk_false);
+        nk_input_key(ctx, key, nk_true);
+    }
+}
 #endif
 
 PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
@@ -448,6 +511,8 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
     }
 
     state->scale = 1.0f;
+    state->repeatKey = 0;
+    state->repeatTime = 0.0f;
 
     // Let Nuklear know that it may now process events.
     nk_input_begin(ctx);
@@ -510,6 +575,7 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         // plain keys are held back while Ctrl is, or both actions would happen.
         nk_input_key(ctx, NK_KEY_LEFT, !control && pntr_app_key_down(app, PNTR_APP_KEY_LEFT));
         nk_input_key(ctx, NK_KEY_RIGHT, !control && pntr_app_key_down(app, PNTR_APP_KEY_RIGHT));
+        nk_input_key(ctx, NK_KEY_TEXT_INSERT_MODE, pntr_app_key_down(app, PNTR_APP_KEY_INSERT));
         nk_input_key(ctx, NK_KEY_TEXT_RESET_MODE, pntr_app_key_down(app, PNTR_APP_KEY_ESCAPE));
         nk_input_key(ctx, NK_KEY_TEXT_LINE_START, !control && pntr_app_key_down(app, PNTR_APP_KEY_HOME));
         nk_input_key(ctx, NK_KEY_TEXT_LINE_END, !control && pntr_app_key_down(app, PNTR_APP_KEY_END));
@@ -547,6 +613,68 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
                     if (c != 0) {
                         nk_input_char(ctx, c);
                     }
+                }
+            }
+        }
+
+        // Key repeat. pntr_app drops the platform's own key repeats, so the last key
+        // pressed that repeats is pressed again once it has been held down for
+        // PNTR_NUKLEAR_KEY_REPEAT_DELAY seconds, then every PNTR_NUKLEAR_KEY_REPEAT_RATE.
+        {
+            _pntr_nuklear_context* state = (_pntr_nuklear_context*)ctx;
+            int pressed = 0;
+            for (int k = PNTR_APP_KEY_FIRST; k < PNTR_APP_KEY_LAST; k++) {
+                if (pntr_app_key_pressed(app, (pntr_app_key)k) && _pntr_nuklear_key_repeats(app, (pntr_app_key)k, shift)) {
+                    pressed = k;
+                }
+            }
+
+            bool repeat = false;
+            if (pressed != 0) {
+                state->repeatKey = pressed;
+                state->repeatTime = 0.0f;
+            }
+            else if (state->repeatKey != 0 && pntr_app_key_down(app, (pntr_app_key)state->repeatKey)) {
+                state->repeatTime += pntr_app_delta_time(app);
+                if (state->repeatTime >= PNTR_NUKLEAR_KEY_REPEAT_DELAY) {
+                    repeat = true;
+                    state->repeatTime -= PNTR_NUKLEAR_KEY_REPEAT_RATE;
+
+                    // Only one repeat fits in a frame, so drop any left over from a long one.
+                    if (state->repeatTime > PNTR_NUKLEAR_KEY_REPEAT_DELAY) {
+                        state->repeatTime = PNTR_NUKLEAR_KEY_REPEAT_DELAY;
+                    }
+                }
+            }
+            else {
+                state->repeatKey = 0;
+            }
+
+            if (repeat) {
+                switch ((pntr_app_key)state->repeatKey) {
+                    case PNTR_APP_KEY_BACKSPACE: _pntr_nuklear_key_repeat(ctx, NK_KEY_BACKSPACE); break;
+                    case PNTR_APP_KEY_DELETE: _pntr_nuklear_key_repeat(ctx, NK_KEY_DEL); break;
+                    case PNTR_APP_KEY_ENTER:
+                    case PNTR_APP_KEY_KP_ENTER: _pntr_nuklear_key_repeat(ctx, NK_KEY_ENTER); break;
+                    case PNTR_APP_KEY_UP: _pntr_nuklear_key_repeat(ctx, NK_KEY_UP); break;
+                    case PNTR_APP_KEY_DOWN: _pntr_nuklear_key_repeat(ctx, NK_KEY_DOWN); break;
+                    case PNTR_APP_KEY_LEFT:
+                        // Only the one of these that Ctrl picked is down.
+                        _pntr_nuklear_key_repeat(ctx, NK_KEY_LEFT);
+                        _pntr_nuklear_key_repeat(ctx, NK_KEY_TEXT_WORD_LEFT);
+                        break;
+                    case PNTR_APP_KEY_RIGHT:
+                        _pntr_nuklear_key_repeat(ctx, NK_KEY_RIGHT);
+                        _pntr_nuklear_key_repeat(ctx, NK_KEY_TEXT_WORD_RIGHT);
+                        break;
+                    default:
+                        if (!control) {
+                            char c = PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)state->repeatKey, shift);
+                            if (c != 0) {
+                                nk_input_char(ctx, c);
+                            }
+                        }
+                        break;
                 }
             }
         }

@@ -72,6 +72,23 @@ static bool test_pressed(struct nk_context* ctx, enum nk_keys key) {
     return nk_input_is_key_pressed(&ctx->input, key) != 0;
 }
 
+/**
+ * Run a frame with a single text field in it, focusing it when asked. Each kind of
+ * field gets its own window, so one's edit mode doesn't carry over to the other.
+ */
+static void test_edit_frame(struct nk_context* ctx, pntr_app* app, pntr_image* image, float deltaTime, nk_flags flags, bool focus, char* buffer, int* len, int max) {
+    test_update(ctx, app, deltaTime);
+    if (nk_begin(ctx, (flags & NK_EDIT_ALWAYS_INSERT_MODE) ? "Field" : "Editor", nk_rect(0, 0, 300, 100), NK_WINDOW_NO_SCROLLBAR)) {
+        nk_layout_row_dynamic(ctx, 60, 1);
+        if (focus) {
+            nk_edit_focus(ctx, flags);
+        }
+        nk_edit_string(ctx, flags, buffer, len, max, nk_filter_default);
+    }
+    nk_end(ctx);
+    test_end(ctx, app, image);
+}
+
 int main(void) {
     pntr_font* font = pntr_load_font_default();
     PNTR_ASSERT(font);
@@ -141,6 +158,89 @@ int main(void) {
     test_key(&app, PNTR_APP_KEY_PAGE_UP, false);
     test_update(ctx, &app, 0.016f);
     test_end(ctx, &app, image);
+
+    // Holding Backspace deletes once, then repeats after PNTR_NUKLEAR_KEY_REPEAT_DELAY.
+    {
+        char buffer[64] = "abcdefghijklmnopqrstuvwxyz";
+        int len = 26;
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, true, buffer, &len, (int)sizeof(buffer));
+
+        // Move to the end.
+        test_key(&app, PNTR_APP_KEY_END, true);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+        test_key(&app, PNTR_APP_KEY_END, false);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+
+        test_key(&app, PNTR_APP_KEY_BACKSPACE, true);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+        PNTR_ASSERT(len == 25);
+
+        // Still inside the delay.
+        for (int i = 0; i < 40; i++) {
+            test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+        }
+        PNTR_ASSERT(len == 25);
+
+        // 0.6 seconds held: past the delay, so a couple of repeats have come through.
+        for (int i = 0; i < 20; i++) {
+            test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+        }
+        PNTR_ASSERT(len >= 22 && len <= 24);
+
+        // Letting go stops it.
+        test_key(&app, PNTR_APP_KEY_BACKSPACE, false);
+        int released = len;
+        for (int i = 0; i < 100; i++) {
+            test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+        }
+        PNTR_ASSERT(len == released);
+
+        // Holding a letter types it, then repeats it.
+        test_key(&app, PNTR_APP_KEY_Q, true);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+        PNTR_ASSERT(len == released + 1);
+        PNTR_ASSERT(buffer[len - 1] == 'q');
+        for (int i = 0; i < 60; i++) {
+            test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+        }
+        PNTR_ASSERT(len >= released + 3 && len <= released + 4);
+        PNTR_ASSERT(buffer[len - 1] == 'q' && buffer[len - 2] == 'q');
+        test_key(&app, PNTR_APP_KEY_Q, false);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+
+        // A long frame still only repeats once.
+        test_key(&app, PNTR_APP_KEY_BACKSPACE, true);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+        int before = len;
+        test_edit_frame(ctx, &app, image, 2.0f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+        PNTR_ASSERT(len == before - 1);
+        test_key(&app, PNTR_APP_KEY_BACKSPACE, false);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, false, buffer, &len, (int)sizeof(buffer));
+    }
+
+    // NK_EDIT_EDITOR starts out in view mode, and Insert lets it be typed into.
+    {
+        char buffer[64] = "";
+        int len = 0;
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_EDITOR, true, buffer, &len, (int)sizeof(buffer));
+
+        test_key(&app, PNTR_APP_KEY_Q, true);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_EDITOR, false, buffer, &len, (int)sizeof(buffer));
+        test_key(&app, PNTR_APP_KEY_Q, false);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_EDITOR, false, buffer, &len, (int)sizeof(buffer));
+        PNTR_ASSERT(len == 0);
+
+        test_key(&app, PNTR_APP_KEY_INSERT, true);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_EDITOR, false, buffer, &len, (int)sizeof(buffer));
+        test_key(&app, PNTR_APP_KEY_INSERT, false);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_EDITOR, false, buffer, &len, (int)sizeof(buffer));
+
+        test_key(&app, PNTR_APP_KEY_Q, true);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_EDITOR, false, buffer, &len, (int)sizeof(buffer));
+        test_key(&app, PNTR_APP_KEY_Q, false);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_EDITOR, false, buffer, &len, (int)sizeof(buffer));
+        PNTR_ASSERT(len == 1 && buffer[0] == 'q');
+    }
 
     pntr_unload_nuklear(ctx);
     pntr_unload_image(image);
