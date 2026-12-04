@@ -78,8 +78,24 @@ int main(void) {
     // Render to the image
     pntr_draw_nuklear(image, ctx);
 
-    // Save the image
+    // Save the image to the build dir, and compare it with the tracked golden.
+    // To regenerate the golden, copy the build dir's pntr_nuklear_test.png over test/pntr_nuklear_test.png.
     PNTR_ASSERT(pntr_save_image(image, "pntr_nuklear_test.png"));
+    {
+        pntr_image* expected = pntr_load_image(PNTR_NUKLEAR_TEST_EXPECTED);
+        PNTR_ASSERT(expected);
+        PNTR_ASSERT(expected->width == image->width);
+        PNTR_ASSERT(expected->height == image->height);
+        for (int y = 0; y < image->height; y++) {
+            for (int x = 0; x < image->width; x++) {
+                if (pntr_image_get_color(image, x, y).value != pntr_image_get_color(expected, x, y).value) {
+                    fprintf(stderr, "pntr_nuklear_test.png differs from %s at (%d, %d)\n", PNTR_NUKLEAR_TEST_EXPECTED, x, y);
+                }
+                PNTR_ASSERT(pntr_image_get_color(image, x, y).value == pntr_image_get_color(expected, x, y).value);
+            }
+        }
+        pntr_unload_image(expected);
+    }
 
     // pntr_draw_nuklear() must leave the clip region alone, so that whatever the
     // caller draws afterwards is not silently cropped to a Nuklear window.

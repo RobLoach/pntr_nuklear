@@ -1,10 +1,7 @@
 # Add the cmake module path
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${CMAKE_CURRENT_SOURCE_DIR}/../cmake)
 
-find_package(pntr)
-
-# Resources
-# file(COPY ${CMAKE_CURRENT_SOURCE_DIR}/resources/ DESTINATION ${CMAKE_CURRENT_BINARY_DIR}/resources/)
+find_package(pntr REQUIRED)
 
 # pntr_nuklear_test
 # pntr_nuklear_test_header.c includes pntr_nuklear.h without
@@ -17,6 +14,9 @@ target_link_libraries(pntr_nuklear_test PUBLIC
     pntr
     pntr_nuklear
 )
+
+# The tracked render to compare against, readable from any working directory.
+target_compile_definitions(pntr_nuklear_test PRIVATE PNTR_NUKLEAR_TEST_EXPECTED="${CMAKE_CURRENT_SOURCE_DIR}/pntr_nuklear_test.png")
 
 # C99 Standard
 set_property(TARGET pntr_nuklear_test PROPERTY C_STANDARD 99)
