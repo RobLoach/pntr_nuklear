@@ -312,6 +312,66 @@ int main(void) {
         pntr_unload_image(source);
     }
 
+    // Circles, ellipses and arcs stay inside of the bounds Nuklear gave them, and arcs
+    // reach the end of their sweep, both unscaled and once scaled up.
+    {
+        const float scales[] = {1.0f, 1.5f, 2.0f};
+        for (int s = 0; s < 3; s++) {
+            float scale = scales[s];
+            pntr_nuklear_set_scale(ctx, scale);
+            pntr_image* target = pntr_gen_image_color((int)(320 * scale), (int)(220 * scale), PNTR_BLACK);
+            PNTR_ASSERT(target);
+            struct nk_style_item background = ctx->style.window.fixed_background;
+            ctx->style.window.fixed_background = nk_style_item_color(nk_rgb(0, 0, 0));
+
+            if (nk_begin(ctx, "Shapes", nk_rect(0, 0, 320, 220), NK_WINDOW_NO_SCROLLBAR)) {
+                struct nk_command_buffer* canvas = nk_window_get_canvas(ctx);
+                nk_fill_circle(canvas, nk_rect(20, 20, 21, 21), pntr_color_to_nk_color(PNTR_RED));
+                nk_stroke_circle(canvas, nk_rect(60, 20, 20, 20), 1, pntr_color_to_nk_color(PNTR_RED));
+                nk_fill_circle(canvas, nk_rect(100, 20, 30, 20), pntr_color_to_nk_color(PNTR_RED));
+                // Thick outlines grow both ways from their radius, and must still fit.
+                nk_stroke_circle(canvas, nk_rect(140, 20, 20, 20), 3, pntr_color_to_nk_color(PNTR_RED));
+                // Long enough to be capped at PNTR_MAX_ARC_SEGMENTS.
+                nk_fill_arc(canvas, 160, 60, 150, 0.0f, NK_PI, pntr_color_to_nk_color(PNTR_GREEN));
+            }
+            nk_end(ctx);
+            pntr_draw_nuklear(target, ctx);
+            ctx->style.window.fixed_background = background;
+
+            // Each shape touches the edges of its scaled bounds, and nothing outside of them.
+            struct { int x, y, w, h; } bounds[] = {{20, 20, 21, 21}, {60, 20, 20, 20}, {100, 20, 30, 20}, {140, 20, 20, 20}};
+            for (int i = 0; i < 4; i++) {
+                int bx = (int)((float)bounds[i].x * scale);
+                int by = (int)((float)bounds[i].y * scale);
+                int bw = (int)((float)(bounds[i].x + bounds[i].w) * scale) - bx;
+                int bh = (int)((float)(bounds[i].y + bounds[i].h) * scale) - by;
+                int minX = 9999, minY = 9999, maxX = -1, maxY = -1;
+                for (int y = by - 3; y < by + bh + 3; y++) {
+                    for (int x = bx - 3; x < bx + bw + 3; x++) {
+                        if (pntr_image_get_color(target, x, y).value == PNTR_RED.value) {
+                            if (x < minX) minX = x;
+                            if (y < minY) minY = y;
+                            if (x > maxX) maxX = x;
+                            if (y > maxY) maxY = y;
+                        }
+                    }
+                }
+                PNTR_ASSERT(minX == bx);
+                PNTR_ASSERT(minY == by);
+                PNTR_ASSERT(maxX <= bx + bw - 1);
+                PNTR_ASSERT(maxY <= by + bh - 1);
+                PNTR_ASSERT(maxX >= bx + bw - 2);
+                PNTR_ASSERT(maxY >= by + bh - 2);
+            }
+
+            // The half circle runs from 0 to PI, so it is filled right up to its left end.
+            PNTR_ASSERT(pntr_image_get_color(target, (int)(14 * scale), (int)(61 * scale)).value == PNTR_GREEN.value);
+
+            pntr_unload_image(target);
+        }
+        pntr_nuklear_set_scale(ctx, 1.0f);
+    }
+
     // A font set with nk_style_set_font() belongs to the caller, so unloading the
     // context must not free it.
     {

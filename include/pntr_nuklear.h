@@ -905,11 +905,22 @@ PNTR_NUKLEAR_API void pntr_draw_nuklear(pntr_image* dst, struct nk_context* ctx)
                 int y = PNTR_NUKLEAR_S(c->y);
                 int w = PNTR_NUKLEAR_SIZE(c->x, c->w);
                 int h = PNTR_NUKLEAR_SIZE(c->y, c->h);
-                if (c->w == c->h) {
-                    pntr_draw_circle_thick(dst, x + w / 2, y + w / 2, w / 2 + 1, PNTR_NUKLEAR_THICK(c->line_thickness), color);
+                int thickness = PNTR_NUKLEAR_THICK(c->line_thickness);
+                if (w <= 0 || h <= 0 || thickness < 1) {
+                    break;
+                }
+
+                // pntr's outline spans 2 * radius + thickness pixels, reaching thickness / 2
+                // before the radius, so this keeps it inside of the scaled bounds.
+                int rx = (w > thickness) ? (w - thickness) / 2 : 0;
+                int ry = (h > thickness) ? (h - thickness) / 2 : 0;
+                int cx = x + thickness / 2 + rx;
+                int cy = y + thickness / 2 + ry;
+                if (rx == ry) {
+                    pntr_draw_circle_thick(dst, cx, cy, rx, thickness, color);
                 }
                 else {
-                    pntr_draw_ellipse_thick(dst, x + w / 2, y + h / 2, w / 2 + 1, h / 2 + 1, PNTR_NUKLEAR_THICK(c->line_thickness), color);
+                    pntr_draw_ellipse_thick(dst, cx, cy, rx, ry, thickness, color);
                 }
             } break;
 
@@ -920,11 +931,18 @@ PNTR_NUKLEAR_API void pntr_draw_nuklear(pntr_image* dst, struct nk_context* ctx)
                 int y = PNTR_NUKLEAR_S(c->y);
                 int w = PNTR_NUKLEAR_SIZE(c->x, c->w);
                 int h = PNTR_NUKLEAR_SIZE(c->y, c->h);
-                if (c->w == c->h) {
-                    pntr_draw_circle_fill(dst, x + w / 2, y + w / 2, w / 2 + 1, color);
+                if (w <= 0 || h <= 0) {
+                    break;
+                }
+
+                // pntr spans 2 * radius + 1 pixels, so this keeps it inside of the scaled bounds.
+                int rx = (w - 1) / 2;
+                int ry = (h - 1) / 2;
+                if (rx == ry) {
+                    pntr_draw_circle_fill(dst, x + rx, y + ry, rx, color);
                 }
                 else {
-                    pntr_draw_ellipse_fill(dst, x + w / 2, y + h / 2, w / 2 + 1, h / 2 + 1, color);
+                    pntr_draw_ellipse_fill(dst, x + rx, y + ry, rx, ry, color);
                 }
             } break;
 
@@ -933,18 +951,15 @@ PNTR_NUKLEAR_API void pntr_draw_nuklear(pntr_image* dst, struct nk_context* ctx)
                 float startAngle = a->a[0] * 180.0f / PNTR_PI;
                 float endAngle = a->a[1] * 180.0f / PNTR_PI;
                 int r = PNTR_NUKLEAR_S(a->r);
-                pntr_draw_arc_thick(dst, PNTR_NUKLEAR_S(a->cx), PNTR_NUKLEAR_S(a->cy), (float)r, startAngle, endAngle, r * 3, PNTR_NUKLEAR_THICK(a->line_thickness), pntr_nk_color_to_color(a->color));
+                pntr_draw_arc_thick(dst, PNTR_NUKLEAR_S(a->cx), PNTR_NUKLEAR_S(a->cy), (float)r, startAngle, endAngle, 0, PNTR_NUKLEAR_THICK(a->line_thickness), pntr_nk_color_to_color(a->color));
             } break;
 
             case NK_COMMAND_ARC_FILLED: {
                 const struct nk_command_arc_filled *a = (const struct nk_command_arc_filled*)cmd;
-                pntr_color color = pntr_nk_color_to_color(a->color);
-
                 float startAngle = a->a[0] * 180.0f / PNTR_PI;
                 float endAngle = a->a[1] * 180.0f / PNTR_PI;
                 int r = PNTR_NUKLEAR_S(a->r);
-
-                pntr_draw_arc_fill(dst, PNTR_NUKLEAR_S(a->cx), PNTR_NUKLEAR_S(a->cy), (float)r, startAngle, endAngle, r * 2, color);
+                pntr_draw_arc_fill(dst, PNTR_NUKLEAR_S(a->cx), PNTR_NUKLEAR_S(a->cy), (float)r, startAngle, endAngle, 0, pntr_nk_color_to_color(a->color));
             } break;
 
             case NK_COMMAND_TRIANGLE: {
