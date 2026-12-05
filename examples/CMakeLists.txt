@@ -65,6 +65,12 @@ foreach (example_source ${example_sources})
         else()
             target_compile_options(${example_target} PRIVATE -Wall -Wextra)
         endif()
+
+        # Load resources by absolute path on desktop so the examples run from any
+        # directory. Emscripten keeps the default relative "resources/" path.
+        if (NOT EMSCRIPTEN)
+            target_compile_definitions(${example_target} PRIVATE "RESOURCES_PATH=\"${CMAKE_CURRENT_BINARY_DIR}/resources/\"")
+        endif()
     endforeach ()
 
 endforeach ()

@@ -16,9 +16,23 @@ typedef struct AppData {
 } AppData;
 
 bool Init(pntr_app* application) {
-    AppData* app = (AppData*)pntr_app_userdata(application);
+    // pntr_app never frees userData, and only calls Close() when Init() succeeds,
+    // so the AppData is created here and released on failure or in Close().
+    AppData* app = (AppData*)pntr_load_memory(sizeof(AppData));
+    if (app == NULL) {
+        return false;
+    }
+    *app = (AppData){0};
+    pntr_app_set_userdata(application, app);
+
     app->font = pntr_load_font_default();
     app->ctx = pntr_load_nuklear(app->font);
+    if (app->ctx == NULL) {
+        pntr_unload_font(app->font);
+        pntr_app_set_userdata(application, NULL);
+        pntr_unload_memory(app);
+        return false;
+    }
     app->bg = pntr_get_color(0x141414FF);
 
     return true;
@@ -78,8 +92,13 @@ bool Update(pntr_app* application, pntr_image* screen) {
 
 void Close(pntr_app* application) {
     AppData* app = (AppData*)pntr_app_userdata(application);
+    if (app == NULL) {
+        return;
+    }
+
     pntr_unload_nuklear(app->ctx);
     pntr_unload_font(app->font);
+    pntr_unload_memory(app);
 }
 
 pntr_app Main(int argc, char* argv[]) {
@@ -94,6 +113,5 @@ pntr_app Main(int argc, char* argv[]) {
         .update = Update,
         .close = Close,
         .fps = 60,
-        .userData = pntr_load_memory(sizeof(AppData)),
     };
 }

@@ -11,6 +11,12 @@
 #define PNTR_NUKLEAR_IMPLEMENTATION
 #include "pntr_nuklear.h"
 
+// Desktop builds get the absolute path from examples/CMakeLists.txt so they run
+// from any directory. Everywhere else, resources sit next to the executable.
+#ifndef RESOURCES_PATH
+#define RESOURCES_PATH "resources/"
+#endif
+
 typedef struct AppData {
     struct nk_context* ctx;
     pntr_font* font;
@@ -18,9 +24,24 @@ typedef struct AppData {
 } AppData;
 
 bool Init(pntr_app* application) {
-    AppData* app = (AppData*)pntr_app_userdata(application);
-    app->font = pntr_load_font_ttf("resources/blkchcry.ttf", 64);
+    // pntr_app never frees userData, and only calls Close() when Init() succeeds,
+    // so the AppData is created here and released on failure or in Close().
+    AppData* app = (AppData*)pntr_load_memory(sizeof(AppData));
+    if (app == NULL) {
+        return false;
+    }
+    *app = (AppData){0};
+    pntr_app_set_userdata(application, app);
+
+    app->font = pntr_load_font_ttf(RESOURCES_PATH "blkchcry.ttf", 64);
     app->ctx = pntr_load_nuklear(app->font);
+    if (app->ctx == NULL) {
+        pntr_app_log(PNTR_APP_LOG_ERROR, "Failed to load " RESOURCES_PATH "blkchcry.ttf");
+        pntr_unload_font(app->font);
+        pntr_app_set_userdata(application, NULL);
+        pntr_unload_memory(app);
+        return false;
+    }
     app->bg = pntr_get_color(0x141414FF);
 
     return true;
@@ -80,8 +101,13 @@ bool Update(pntr_app* application, pntr_image* screen) {
 
 void Close(pntr_app* application) {
     AppData* app = (AppData*)pntr_app_userdata(application);
+    if (app == NULL) {
+        return;
+    }
+
     pntr_unload_nuklear(app->ctx);
     pntr_unload_font(app->font);
+    pntr_unload_memory(app);
 }
 
 pntr_app Main(int argc, char* argv[]) {
@@ -96,6 +122,5 @@ pntr_app Main(int argc, char* argv[]) {
         .update = Update,
         .close = Close,
         .fps = 60,
-        .userData = pntr_load_memory(sizeof(AppData)),
     };
 }
