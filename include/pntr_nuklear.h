@@ -13,6 +13,7 @@
 *
 *       PNTR_NUKLEAR_KEY_CHAR(app, key, shift)  Turns a pressed pntr_app key into a typed character. US QWERTY by default.
 *       PNTR_NUKLEAR_DOUBLE_CLICK_TIME          Seconds between two clicks for a double click. Default: 0.3f
+*       PNTR_NUKLEAR_DOUBLE_CLICK_DISTANCE      Pixels apart two clicks can be for a double click. Default: 6
 *       PNTR_NUKLEAR_KEY_REPEAT_DELAY           Seconds a key is held before it repeats. Default: 0.5f
 *       PNTR_NUKLEAR_KEY_REPEAT_RATE            Seconds between repeats of a held key. Default: 0.05f
 *       PNTR_NUKLEAR_FONT_CACHE_SIZE            Scaled, tinted fonts kept for drawing text when scaled. Default: 8
@@ -353,6 +354,13 @@ typedef struct _pntr_nuklear_context {
     /** How many seconds repeatKey has been held down for, less the repeats already sent. */
     float repeatTime;
 
+    /** Seconds since the last left click that could start a double click. */
+    float doubleClickTime;
+
+    /** Where that left click was, in Nuklear's unscaled coordinates. */
+    int doubleClickX;
+    int doubleClickY;
+
     /** Scaled fonts, so scaled text is not rendered to a new image every frame. */
     _pntr_nuklear_scaled_font scaledFonts[PNTR_NUKLEAR_FONT_CACHE_SIZE];
 
@@ -511,6 +519,10 @@ static char pntr_nuklear_default_key_char(pntr_app_key key, bool shift) {
 #define PNTR_NUKLEAR_DOUBLE_CLICK_TIME 0.3f
 #endif
 
+#ifndef PNTR_NUKLEAR_DOUBLE_CLICK_DISTANCE
+#define PNTR_NUKLEAR_DOUBLE_CLICK_DISTANCE 6
+#endif
+
 #ifndef PNTR_NUKLEAR_KEY_REPEAT_DELAY
 #define PNTR_NUKLEAR_KEY_REPEAT_DELAY 0.5f
 #endif
@@ -603,6 +615,9 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
     state->scale = 1.0f;
     state->repeatKey = 0;
     state->repeatTime = 0.0f;
+    state->doubleClickTime = 1.0f;
+    state->doubleClickX = 0;
+    state->doubleClickY = 0;
     PNTR_MEMSET(state->scaledFonts, 0, sizeof(state->scaledFonts));
     state->scaledFontsNext = 0;
 
@@ -784,16 +799,22 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         nk_input_button(ctx, NK_BUTTON_X1, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_X1));
         nk_input_button(ctx, NK_BUTTON_X2, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_X2));
 
-        // Double Click
+        // Double Click, when a second left click comes soon enough after the first, and
+        // close enough to it. Each context keeps its own, so clicks in one don't carry over.
         {
-            static float dclick_timer = 1.0f;
-            dclick_timer += pntr_app_delta_time(app);
+            _pntr_nuklear_context* state = (_pntr_nuklear_context*)ctx;
+            state->doubleClickTime += pntr_app_delta_time(app);
             if (pntr_app_mouse_button_pressed(app, PNTR_APP_MOUSE_BUTTON_LEFT)) {
-                if (dclick_timer < PNTR_NUKLEAR_DOUBLE_CLICK_TIME) {
+                int dx = mouseX - state->doubleClickX;
+                int dy = mouseY - state->doubleClickY;
+                if (state->doubleClickTime < PNTR_NUKLEAR_DOUBLE_CLICK_TIME &&
+                    dx * dx + dy * dy <= PNTR_NUKLEAR_DOUBLE_CLICK_DISTANCE * PNTR_NUKLEAR_DOUBLE_CLICK_DISTANCE) {
                     nk_input_button(ctx, NK_BUTTON_DOUBLE, mouseX, mouseY, nk_true);
-                    dclick_timer = 1.0f;
+                    state->doubleClickTime = 1.0f;
                 } else {
-                    dclick_timer = 0.0f;
+                    state->doubleClickTime = 0.0f;
+                    state->doubleClickX = mouseX;
+                    state->doubleClickY = mouseY;
                 }
             }
             if (!pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_LEFT)) {

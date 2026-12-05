@@ -50,6 +50,22 @@ static void test_key(pntr_app* app, pntr_app_key key, bool down) {
 }
 
 /**
+ * Move the mouse and press or release the left button, as a platform would.
+ */
+static void test_mouse(pntr_app* app, float x, float y, bool down) {
+    pntr_app_event event = {0};
+    event.type = PNTR_APP_EVENTTYPE_MOUSE_MOVE;
+    event.mouseX = x;
+    event.mouseY = y;
+    pntr_app_process_event(app, &event);
+
+    event = (pntr_app_event){0};
+    event.type = down ? PNTR_APP_EVENTTYPE_MOUSE_BUTTON_DOWN : PNTR_APP_EVENTTYPE_MOUSE_BUTTON_UP;
+    event.mouseButton = PNTR_APP_MOUSE_BUTTON_LEFT;
+    pntr_app_process_event(app, &event);
+}
+
+/**
  * Feed the app's input into Nuklear for one frame.
  */
 static void test_update(struct nk_context* ctx, pntr_app* app, float deltaTime) {
@@ -70,6 +86,22 @@ static void test_end(struct nk_context* ctx, pntr_app* app, pntr_image* image) {
  */
 static bool test_pressed(struct nk_context* ctx, enum nk_keys key) {
     return nk_input_is_key_pressed(&ctx->input, key) != 0;
+}
+
+/**
+ * Click the left mouse button at the given spot, and return whether Nuklear saw it as a
+ * double click. The press comes the given seconds after the last frame, and the release
+ * a moment later.
+ */
+static bool test_click(struct nk_context* ctx, pntr_app* app, pntr_image* image, float x, float y, float deltaTime) {
+    test_mouse(app, x, y, true);
+    test_update(ctx, app, deltaTime);
+    bool doubleClick = ctx->input.mouse.buttons[NK_BUTTON_DOUBLE].down != 0;
+    test_end(ctx, app, image);
+    test_mouse(app, x, y, false);
+    test_update(ctx, app, 0.01f);
+    test_end(ctx, app, image);
+    return doubleClick;
 }
 
 /**
@@ -240,6 +272,36 @@ int main(void) {
         test_key(&app, PNTR_APP_KEY_Q, false);
         test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_EDITOR, false, buffer, &len, (int)sizeof(buffer));
         PNTR_ASSERT(len == 1 && buffer[0] == 'q');
+    }
+
+    // Two quick left clicks in the same spot make a double click, and the next one starts over.
+    PNTR_ASSERT(!test_click(ctx, &app, image, 50, 50, 0.05f));
+    PNTR_ASSERT(test_click(ctx, &app, image, 50, 50, 0.05f));
+    PNTR_ASSERT(!test_click(ctx, &app, image, 50, 50, 0.05f));
+
+    // Too slow is not a double click.
+    PNTR_ASSERT(!test_click(ctx, &app, image, 50, 50, 1.0f));
+
+    // Two quick clicks that are close by still count, but far apart do not.
+    PNTR_ASSERT(!test_click(ctx, &app, image, 50, 50, 1.0f));
+    PNTR_ASSERT(test_click(ctx, &app, image, 53, 52, 0.05f));
+    PNTR_ASSERT(!test_click(ctx, &app, image, 50, 50, 1.0f));
+    PNTR_ASSERT(!test_click(ctx, &app, image, 50 + PNTR_NUKLEAR_DOUBLE_CLICK_DISTANCE + 20, 50, 0.05f));
+
+    // Each context times its own double clicks, so a click in one, then quickly in another,
+    // is not a double click in the second.
+    {
+        struct nk_context* other = pntr_load_nuklear(font);
+        PNTR_ASSERT(other);
+        pntr_app otherApp = {0};
+        otherApp.width = image->width;
+        otherApp.height = image->height;
+
+        PNTR_ASSERT(!test_click(ctx, &app, image, 50, 50, 1.0f));
+        PNTR_ASSERT(!test_click(other, &otherApp, image, 50, 50, 0.05f));
+        PNTR_ASSERT(test_click(other, &otherApp, image, 50, 50, 0.05f));
+
+        pntr_unload_nuklear(other);
     }
 
     pntr_unload_nuklear(ctx);

@@ -100,6 +100,7 @@ Define these before including `pntr_nuklear.h` to change how it behaves:
 | `PNTR_NUKLEAR_API` | `PNTR_API` | Prefix for the public function declarations. |
 | `PNTR_NUKLEAR_KEY_CHAR(app, key, shift)` | US QWERTY | Turns a pressed key into the character typed into text fields. Override it to support other keyboard layouts. Returns `0` for keys that don't type anything. |
 | `PNTR_NUKLEAR_DOUBLE_CLICK_TIME` | `0.3f` | Seconds between two left clicks for them to count as a double click. |
+| `PNTR_NUKLEAR_DOUBLE_CLICK_DISTANCE` | `6` | Most pixels apart two left clicks can be, in Nuklear's unscaled coordinates, for them to count as a double click. |
 | `PNTR_NUKLEAR_KEY_REPEAT_DELAY` | `0.5f` | Seconds a key is held down before it starts repeating. Applies to Backspace, Delete, Enter, the arrow keys and keys that type a character. |
 | `PNTR_NUKLEAR_KEY_REPEAT_RATE` | `0.05f` | Seconds between each repeat of a held key, once it has started repeating. |
 | `PNTR_NUKLEAR_FONT_CACHE_SIZE` | `8` | Scaled copies of fonts each context keeps for drawing text while scaled, one for each font and text color. Raise it when drawing with more font and color pairs than this at once. |
