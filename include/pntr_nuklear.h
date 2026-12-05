@@ -792,7 +792,17 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         int mouseX = (int)((float)pntr_app_mouse_x(app) / scale);
         int mouseY = (int)((float)pntr_app_mouse_y(app) / scale);
         nk_input_motion(ctx, mouseX, mouseY);
-        nk_input_scroll(ctx, nk_vec2((float)pntr_app_mouse_wheel_x(app), (float)pntr_app_mouse_wheel(app)));
+
+        // Shift turns the vertical wheel into horizontal scrolling, as most applications do.
+        // Nuklear scrolls right on a negative x, so the wheel going down scrolls right.
+        int wheelX = pntr_app_mouse_wheel_x(app);
+        int wheelY = pntr_app_mouse_wheel(app);
+        if (shift) {
+            wheelX += wheelY;
+            wheelY = 0;
+        }
+        nk_input_scroll(ctx, nk_vec2((float)wheelX, (float)wheelY));
+
         nk_input_button(ctx, NK_BUTTON_LEFT, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_LEFT));
         nk_input_button(ctx, NK_BUTTON_MIDDLE, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_MIDDLE));
         nk_input_button(ctx, NK_BUTTON_RIGHT, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_RIGHT));

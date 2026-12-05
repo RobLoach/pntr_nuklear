@@ -66,6 +66,16 @@ static void test_mouse(pntr_app* app, float x, float y, bool down) {
 }
 
 /**
+ * Turn the mouse wheel, as a platform would. Positive is up.
+ */
+static void test_wheel(pntr_app* app, int wheel) {
+    pntr_app_event event = {0};
+    event.type = PNTR_APP_EVENTTYPE_MOUSE_WHEEL;
+    event.mouseWheel = wheel;
+    pntr_app_process_event(app, &event);
+}
+
+/**
  * Feed the app's input into Nuklear for one frame.
  */
 static void test_update(struct nk_context* ctx, pntr_app* app, float deltaTime) {
@@ -86,6 +96,27 @@ static void test_end(struct nk_context* ctx, pntr_app* app, pntr_image* image) {
  */
 static bool test_pressed(struct nk_context* ctx, enum nk_keys key) {
     return nk_input_is_key_pressed(&ctx->input, key) != 0;
+}
+
+/**
+ * Run a frame with a window wider and taller than it shows, and return how far it is scrolled.
+ * The scroll Nuklear was given this frame goes into delta.
+ */
+static struct nk_vec2 test_scroll_frame(struct nk_context* ctx, pntr_app* app, pntr_image* image, struct nk_vec2* delta) {
+    nk_uint x = 0;
+    nk_uint y = 0;
+    test_update(ctx, app, 0.016f);
+    *delta = ctx->input.mouse.scroll_delta;
+    if (nk_begin(ctx, "Scroll", nk_rect(0, 0, 100, 80), 0)) {
+        for (int i = 0; i < 10; i++) {
+            nk_layout_row_static(ctx, 20, 400, 1);
+            nk_label(ctx, "Scroll", NK_TEXT_LEFT);
+        }
+        nk_window_get_scroll(ctx, &x, &y);
+    }
+    nk_end(ctx);
+    test_end(ctx, app, image);
+    return nk_vec2((float)x, (float)y);
 }
 
 /**
@@ -302,6 +333,31 @@ int main(void) {
         PNTR_ASSERT(test_click(other, &otherApp, image, 50, 50, 0.05f));
 
         pntr_unload_nuklear(other);
+    }
+
+    // The mouse wheel scrolls down, and with Shift held, scrolls right instead.
+    {
+        struct nk_vec2 delta;
+        test_mouse(&app, 40, 40, false);
+        test_scroll_frame(ctx, &app, image, &delta);
+        struct nk_vec2 scroll = test_scroll_frame(ctx, &app, image, &delta);
+        PNTR_ASSERT(scroll.x == 0 && scroll.y == 0);
+
+        // Nuklear scrolls the window as it ends, so the scroll shows in the frame after.
+        test_wheel(&app, -1);
+        test_scroll_frame(ctx, &app, image, &delta);
+        PNTR_ASSERT(delta.x == 0 && delta.y == -1);
+        scroll = test_scroll_frame(ctx, &app, image, &delta);
+        PNTR_ASSERT(scroll.x == 0 && scroll.y > 0);
+
+        test_key(&app, PNTR_APP_KEY_LEFT_SHIFT, true);
+        test_wheel(&app, -1);
+        test_scroll_frame(ctx, &app, image, &delta);
+        PNTR_ASSERT(delta.x == -1 && delta.y == 0);
+        float scrollY = scroll.y;
+        scroll = test_scroll_frame(ctx, &app, image, &delta);
+        PNTR_ASSERT(scroll.x > 0 && scroll.y == scrollY);
+        test_key(&app, PNTR_APP_KEY_LEFT_SHIFT, false);
     }
 
     pntr_unload_nuklear(ctx);
