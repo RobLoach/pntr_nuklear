@@ -98,7 +98,7 @@ Define these before including `pntr_nuklear.h` to change how it behaves:
 | --- | --- | --- |
 | `PNTR_NUKLEAR_NUKLEAR_H` | `"nuklear.h"` | Path to the Nuklear header to use. See [Nuklear](#nuklear). |
 | `PNTR_NUKLEAR_API` | `PNTR_API` | Prefix for the public function declarations. |
-| `PNTR_NUKLEAR_KEY_CHAR(app, key, shift)` | US QWERTY | Turns a pressed key into the character typed into text fields. Override it to support other keyboard layouts. `shift` is whether Shift is held, flipped by Caps Lock for `PNTR_APP_KEY_A` to `PNTR_APP_KEY_Z`. Caps Lock is assumed to be off when the context is loaded. Returns `0` for keys that don't type anything. |
+| `PNTR_NUKLEAR_KEY_CHAR(app, key, shift)` | US QWERTY | Turns a pressed key into the Unicode codepoint typed into text fields. Override it to support other keyboard layouts, as in the example below. `shift` is whether Shift is held, flipped by Caps Lock for `PNTR_APP_KEY_A` to `PNTR_APP_KEY_Z`. Caps Lock is assumed to be off when the context is loaded. Returns `0` for keys that don't type anything. ASCII characters work as they are, but return anything past ASCII as its codepoint, such as `0x00E9` for é, rather than as a `char`, which may be signed. |
 | `PNTR_NUKLEAR_DOUBLE_CLICK_TIME` | `0.3f` | Seconds between two left clicks for them to count as a double click. |
 | `PNTR_NUKLEAR_DOUBLE_CLICK_DISTANCE` | `6` | Most pixels apart two left clicks can be, in Nuklear's unscaled coordinates, for them to count as a double click. |
 | `PNTR_NUKLEAR_KEY_REPEAT_DELAY` | `0.5f` | Seconds a key is held down before it starts repeating. Applies to Backspace, Delete, Enter, the arrow keys and keys that type a character. |
@@ -107,6 +107,16 @@ Define these before including `pntr_nuklear.h` to change how it behaves:
 | `PNTR_NUKLEAR_MAX_POLYGON_POINTS` | `64` | Most points drawn for a filled polygon. Debug builds assert when a polygon has more. |
 | `PNTR_NUKLEAR_CURVE_SEGMENTS` | `22` | Line segments used to draw each curve. |
 | `PNTR_NUKLEAR_DRAW_TEXT_BACKGROUND` | Not defined | Fill the background behind text. Nuklear draws widget backgrounds itself, so this is off by default. |
+
+For example, to type é with E while Right Alt is held, and fall back to US QWERTY otherwise:
+
+```c
+#define PNTR_NUKLEAR_KEY_CHAR(app, key, shift) \
+    (((key) == PNTR_APP_KEY_E && pntr_app_key_down((app), PNTR_APP_KEY_RIGHT_ALT)) \
+        ? 0x00E9 : pntr_nuklear_default_key_char((key), (shift)))
+#define PNTR_NUKLEAR_IMPLEMENTATION
+#include "pntr_nuklear.h"
+```
 
 `pntr_nuklear.h` also sets up Nuklear with the following, unless they're already defined: `NK_INCLUDE_STANDARD_VARARGS`, `NK_INCLUDE_FIXED_TYPES`, `NK_INCLUDE_COMMAND_USERDATA`, `NK_INCLUDE_STANDARD_BOOL`, `NK_BUTTON_TRIGGER_ON_RELEASE`, and `NK_MEMSET`, `NK_MEMCPY`, `NK_SIN`, `NK_COS` and `NK_SQRT` mapped to pntr's. When pntr_app is included, `NK_KEYSTATE_BASED_INPUT` is defined too.
 

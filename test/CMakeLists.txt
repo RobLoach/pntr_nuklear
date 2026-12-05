@@ -33,6 +33,17 @@ target_link_libraries(pntr_nuklear_test_input PUBLIC
     pntr_nuklear
 )
 
+# pntr_nuklear_test_keychar
+# Overrides PNTR_NUKLEAR_KEY_CHAR() to type a character past ASCII.
+add_executable(pntr_nuklear_test_keychar
+    pntr_nuklear_test_keychar.c
+)
+target_link_libraries(pntr_nuklear_test_keychar PUBLIC
+    pntr
+    pntr_app
+    pntr_nuklear
+)
+
 # pntr_nuklear_test_utf8
 # pntr built with PNTR_ENABLE_UTF8, which counts text in characters rather than bytes.
 add_executable(pntr_nuklear_test_utf8
@@ -44,7 +55,7 @@ target_link_libraries(pntr_nuklear_test_utf8 PUBLIC
 )
 
 # C99 Standard, with every warning an error.
-foreach (test_target pntr_nuklear_test pntr_nuklear_test_input pntr_nuklear_test_utf8)
+foreach (test_target pntr_nuklear_test pntr_nuklear_test_input pntr_nuklear_test_keychar pntr_nuklear_test_utf8)
     set_property(TARGET ${test_target} PROPERTY C_STANDARD 99)
     set_property(TARGET ${test_target} PROPERTY C_STANDARD_REQUIRED TRUE)
     set_property(TARGET ${test_target} PROPERTY COMPILE_WARNING_AS_ERROR ON)
@@ -59,4 +70,5 @@ endforeach ()
 # Set up the test
 add_test(NAME pntr_nuklear_test COMMAND pntr_nuklear_test)
 add_test(NAME pntr_nuklear_test_input COMMAND pntr_nuklear_test_input)
+add_test(NAME pntr_nuklear_test_keychar COMMAND pntr_nuklear_test_keychar)
 add_test(NAME pntr_nuklear_test_utf8 COMMAND pntr_nuklear_test_utf8)

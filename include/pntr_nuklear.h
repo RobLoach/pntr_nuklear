@@ -11,7 +11,7 @@
 *   CONFIGURATION:
 *       Define these before including pntr_nuklear.h. See README.md for the full list.
 *
-*       PNTR_NUKLEAR_KEY_CHAR(app, key, shift)  Turns a pressed pntr_app key into a typed character. US QWERTY by default.
+*       PNTR_NUKLEAR_KEY_CHAR(app, key, shift)  Turns a pressed pntr_app key into a typed Unicode codepoint. US QWERTY by default.
 *       PNTR_NUKLEAR_DOUBLE_CLICK_TIME          Seconds between two clicks for a double click. Default: 0.3f
 *       PNTR_NUKLEAR_DOUBLE_CLICK_DISTANCE      Pixels apart two clicks can be for a double click. Default: 6
 *       PNTR_NUKLEAR_KEY_REPEAT_DELAY           Seconds a key is held before it repeats. Default: 0.5f
@@ -484,16 +484,18 @@ pntr_nuklear_clipboard_copy(nk_handle usr, const char *text, int len)
  * Override `PNTR_NUKLEAR_KEY_CHAR(app, key, shift)` before including pntr_nuklear.h to
  * delegate to a layout-aware platform API (AZERTY, QWERTZ, Dvorak, etc.). `shift` is
  * whether Shift is held, flipped by Caps Lock for PNTR_APP_KEY_A to PNTR_APP_KEY_Z.
+ * It gives the Unicode codepoint to type, such as 0x00E9 for é, which is cast to an
+ * nk_rune, so ASCII chars work too. A plain char above 127 does not, as it may be signed.
  * Returns 0 when the key does not produce a printable character.
  *
  * @internal
  */
-static char pntr_nuklear_default_key_char(pntr_app_key key, bool shift) {
+static nk_rune pntr_nuklear_default_key_char(pntr_app_key key, bool shift) {
     if (key >= PNTR_APP_KEY_A && key <= PNTR_APP_KEY_Z) {
-        return shift ? (char)key : (char)(key + 32);
+        return shift ? (nk_rune)key : (nk_rune)(key + 32);
     }
     if (key >= PNTR_APP_KEY_KP_0 && key <= PNTR_APP_KEY_KP_9) {
-        return (char)(key - PNTR_APP_KEY_KP_0 + '0');
+        return (nk_rune)(key - PNTR_APP_KEY_KP_0 + '0');
     }
     switch (key) {
         case PNTR_APP_KEY_SPACE:         return ' ';
@@ -756,9 +758,9 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         if (!control) {
             for (int k = PNTR_APP_KEY_FIRST; k < PNTR_APP_KEY_LAST; k++) {
                 if (pntr_app_key_pressed(app, (pntr_app_key)k)) {
-                    char c = PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)k, _pntr_nuklear_key_shift(state, (pntr_app_key)k, shift));
+                    nk_rune c = (nk_rune)PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)k, _pntr_nuklear_key_shift(state, (pntr_app_key)k, shift));
                     if (c != 0) {
-                        nk_input_char(ctx, c);
+                        nk_input_unicode(ctx, c);
                     }
                 }
             }
@@ -815,9 +817,9 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
                         break;
                     default:
                         if (!control) {
-                            char c = PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)state->repeatKey, _pntr_nuklear_key_shift(state, (pntr_app_key)state->repeatKey, shift));
+                            nk_rune c = (nk_rune)PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)state->repeatKey, _pntr_nuklear_key_shift(state, (pntr_app_key)state->repeatKey, shift));
                             if (c != 0) {
-                                nk_input_char(ctx, c);
+                                nk_input_unicode(ctx, c);
                             }
                         }
                         break;
