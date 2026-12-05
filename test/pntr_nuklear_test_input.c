@@ -152,6 +152,16 @@ static void test_edit_frame(struct nk_context* ctx, pntr_app* app, pntr_image* i
     test_end(ctx, app, image);
 }
 
+/**
+ * Press and release a key, with a text field focused by test_edit_frame() in place.
+ */
+static void test_edit_tap(struct nk_context* ctx, pntr_app* app, pntr_image* image, pntr_app_key key, char* buffer, int* len, int max) {
+    test_key(app, key, true);
+    test_edit_frame(ctx, app, image, 0.01f, NK_EDIT_FIELD, false, buffer, len, max);
+    test_key(app, key, false);
+    test_edit_frame(ctx, app, image, 0.01f, NK_EDIT_FIELD, false, buffer, len, max);
+}
+
 int main(void) {
     pntr_font* font = pntr_load_font_default();
     PNTR_ASSERT(font);
@@ -303,6 +313,27 @@ int main(void) {
         test_key(&app, PNTR_APP_KEY_Q, false);
         test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_EDITOR, false, buffer, &len, (int)sizeof(buffer));
         PNTR_ASSERT(len == 1 && buffer[0] == 'q');
+    }
+
+    // Caps Lock types the letters uppercase, and Shift lowercase while it's on, but leaves
+    // the other keys alone. Pressing it again turns it off.
+    {
+        char buffer[64] = "";
+        int len = 0;
+        int max = (int)sizeof(buffer);
+        test_edit_frame(ctx, &app, image, 0.01f, NK_EDIT_FIELD, true, buffer, &len, max);
+
+        test_edit_tap(ctx, &app, image, PNTR_APP_KEY_CAPS_LOCK, buffer, &len, max);
+        test_edit_tap(ctx, &app, image, PNTR_APP_KEY_Q, buffer, &len, max);
+        test_edit_tap(ctx, &app, image, PNTR_APP_KEY_1, buffer, &len, max);
+        test_key(&app, PNTR_APP_KEY_LEFT_SHIFT, true);
+        test_edit_tap(ctx, &app, image, PNTR_APP_KEY_Q, buffer, &len, max);
+        test_edit_tap(ctx, &app, image, PNTR_APP_KEY_1, buffer, &len, max);
+        test_key(&app, PNTR_APP_KEY_LEFT_SHIFT, false);
+        test_edit_tap(ctx, &app, image, PNTR_APP_KEY_CAPS_LOCK, buffer, &len, max);
+        test_edit_tap(ctx, &app, image, PNTR_APP_KEY_Q, buffer, &len, max);
+        PNTR_ASSERT(len == 5);
+        PNTR_ASSERT(buffer[0] == 'Q' && buffer[1] == '1' && buffer[2] == 'q' && buffer[3] == '!' && buffer[4] == 'q');
     }
 
     // Two quick left clicks in the same spot make a double click, and the next one starts over.

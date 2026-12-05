@@ -354,6 +354,12 @@ typedef struct _pntr_nuklear_context {
     /** How many seconds repeatKey has been held down for, less the repeats already sent. */
     float repeatTime;
 
+    /**
+     * Whether Caps Lock is on. pntr_app only reports the key going up and down, so this
+     * flips on each press, assuming Caps Lock was off when the context was made.
+     */
+    bool capsLock;
+
     /** Seconds since the last left click that could start a double click. */
     float doubleClickTime;
 
@@ -467,7 +473,8 @@ pntr_nuklear_clipboard_copy(nk_handle usr, const char *text, int len)
  * Fallback translation from a pntr_app key press to a printable character, assuming a US QWERTY layout.
  *
  * Override `PNTR_NUKLEAR_KEY_CHAR(app, key, shift)` before including pntr_nuklear.h to
- * delegate to a layout-aware platform API (AZERTY, QWERTZ, Dvorak, etc.).
+ * delegate to a layout-aware platform API (AZERTY, QWERTZ, Dvorak, etc.). `shift` is
+ * whether Shift is held, flipped by Caps Lock for PNTR_APP_KEY_A to PNTR_APP_KEY_Z.
  * Returns 0 when the key does not produce a printable character.
  *
  * @internal
@@ -557,6 +564,18 @@ static bool _pntr_nuklear_key_repeats(pntr_app* app, pntr_app_key key, bool shif
 }
 
 /**
+ * Whether to type the given key shifted. Caps Lock flips Shift for the letters only.
+ *
+ * @internal
+ */
+static bool _pntr_nuklear_key_shift(_pntr_nuklear_context* state, pntr_app_key key, bool shift) {
+    if (state->capsLock && key >= PNTR_APP_KEY_A && key <= PNTR_APP_KEY_Z) {
+        return !shift;
+    }
+    return shift;
+}
+
+/**
  * Press a Nuklear key again while it is held down.
  *
  * pntr_app only reports a key going down once, and NK_KEYSTATE_BASED_INPUT only counts
@@ -615,6 +634,7 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
     state->scale = 1.0f;
     state->repeatKey = 0;
     state->repeatTime = 0.0f;
+    state->capsLock = false;
     state->doubleClickTime = 1.0f;
     state->doubleClickX = 0;
     state->doubleClickY = 0;
@@ -659,6 +679,8 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
             ctx->clip.copy = pntr_nuklear_clipboard_copy;
             ctx->clip.paste = pntr_nuklear_clipboard_paste;
         }
+
+        _pntr_nuklear_context* state = (_pntr_nuklear_context*)ctx;
 
         // Delta Time
         ctx->delta_time_seconds = pntr_app_delta_time(app);
@@ -712,12 +734,17 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         nk_input_key(ctx, NK_KEY_F11, pntr_app_key_down(app, PNTR_APP_KEY_F11));
         nk_input_key(ctx, NK_KEY_F12, pntr_app_key_down(app, PNTR_APP_KEY_F12));
 
+        if (pntr_app_key_pressed(app, PNTR_APP_KEY_CAPS_LOCK)) {
+            state->capsLock = !state->capsLock;
+        }
+
         // Keyboard text input. Translation is layout-aware when
         // PNTR_NUKLEAR_KEY_CHAR is overridden; otherwise falls back to US QWERTY.
+        // Caps Lock flips the shift it is given for the letters.
         if (!control) {
             for (int k = PNTR_APP_KEY_FIRST; k < PNTR_APP_KEY_LAST; k++) {
                 if (pntr_app_key_pressed(app, (pntr_app_key)k)) {
-                    char c = PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)k, shift);
+                    char c = PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)k, _pntr_nuklear_key_shift(state, (pntr_app_key)k, shift));
                     if (c != 0) {
                         nk_input_char(ctx, c);
                     }
@@ -729,10 +756,9 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         // pressed that repeats is pressed again once it has been held down for
         // PNTR_NUKLEAR_KEY_REPEAT_DELAY seconds, then every PNTR_NUKLEAR_KEY_REPEAT_RATE.
         {
-            _pntr_nuklear_context* state = (_pntr_nuklear_context*)ctx;
             int pressed = 0;
             for (int k = PNTR_APP_KEY_FIRST; k < PNTR_APP_KEY_LAST; k++) {
-                if (pntr_app_key_pressed(app, (pntr_app_key)k) && _pntr_nuklear_key_repeats(app, (pntr_app_key)k, shift)) {
+                if (pntr_app_key_pressed(app, (pntr_app_key)k) && _pntr_nuklear_key_repeats(app, (pntr_app_key)k, _pntr_nuklear_key_shift(state, (pntr_app_key)k, shift))) {
                     pressed = k;
                 }
             }
@@ -777,7 +803,7 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
                         break;
                     default:
                         if (!control) {
-                            char c = PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)state->repeatKey, shift);
+                            char c = PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)state->repeatKey, _pntr_nuklear_key_shift(state, (pntr_app_key)state->repeatKey, shift));
                             if (c != 0) {
                                 nk_input_char(ctx, c);
                             }
@@ -812,7 +838,6 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         // Double Click, when a second left click comes soon enough after the first, and
         // close enough to it. Each context keeps its own, so clicks in one don't carry over.
         {
-            _pntr_nuklear_context* state = (_pntr_nuklear_context*)ctx;
             state->doubleClickTime += pntr_app_delta_time(app);
             if (pntr_app_mouse_button_pressed(app, PNTR_APP_MOUSE_BUTTON_LEFT)) {
                 int dx = mouseX - state->doubleClickX;
