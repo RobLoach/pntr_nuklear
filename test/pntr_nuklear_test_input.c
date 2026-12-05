@@ -4,6 +4,11 @@
  * way a platform would, and each frame ends with pntr_app_pre_events().
  */
 #include <stdio.h>
+#include <stdbool.h>
+
+struct pntr_app;
+static bool test_show_mouse(struct pntr_app* app, bool show);
+#define PNTR_APP_SHOW_MOUSE test_show_mouse
 
 #define PNTR_DISABLE_MATH
 #define PNTR_IMPLEMENTATION
@@ -39,6 +44,22 @@
 #define PNTR_NUKLEAR_IMPLEMENTATION
 #include "pntr_nuklear.h"
 
+/** Whether the mouse is showing, as pntr_app_show_mouse() last left it. */
+static bool test_mouse_shown = true;
+
+/**
+ * Stands in for the platform's pntr_app_show_mouse(), which the CLI platform does not
+ * have. Hiding the mouse centers it, as raylib's does.
+ */
+static bool test_show_mouse(struct pntr_app* app, bool show) {
+    test_mouse_shown = show;
+    if (!show) {
+        app->mouseX = (float)(app->width / 2);
+        app->mouseY = (float)(app->height / 2);
+    }
+    return true;
+}
+
 /**
  * Push a key event into the app, as a platform would.
  */
@@ -46,6 +67,17 @@ static void test_key(pntr_app* app, pntr_app_key key, bool down) {
     pntr_app_event event = {0};
     event.type = down ? PNTR_APP_EVENTTYPE_KEY_DOWN : PNTR_APP_EVENTTYPE_KEY_UP;
     event.key = key;
+    pntr_app_process_event(app, &event);
+}
+
+/**
+ * Move the mouse, as a platform would.
+ */
+static void test_move(pntr_app* app, float x, float y) {
+    pntr_app_event event = {0};
+    event.type = PNTR_APP_EVENTTYPE_MOUSE_MOVE;
+    event.mouseX = x;
+    event.mouseY = y;
     pntr_app_process_event(app, &event);
 }
 
@@ -117,6 +149,22 @@ static struct nk_vec2 test_scroll_frame(struct nk_context* ctx, pntr_app* app, p
     nk_end(ctx);
     test_end(ctx, app, image);
     return nk_vec2((float)x, (float)y);
+}
+
+/**
+ * Run a frame with a property to drag, and give back where it is.
+ */
+static struct nk_rect test_property_frame(struct nk_context* ctx, pntr_app* app, pntr_image* image, int* value) {
+    struct nk_rect bounds = nk_rect(0, 0, 0, 0);
+    test_update(ctx, app, 0.016f);
+    if (nk_begin(ctx, "Property", nk_rect(0, 0, 300, 100), NK_WINDOW_NO_SCROLLBAR)) {
+        nk_layout_row_dynamic(ctx, 30, 1);
+        bounds = nk_widget_bounds(ctx);
+        nk_property_int(ctx, "#Value", 0, value, 1000, 1, 1.0f);
+    }
+    nk_end(ctx);
+    test_end(ctx, app, image);
+    return bounds;
 }
 
 /**
@@ -389,6 +437,43 @@ int main(void) {
         scroll = test_scroll_frame(ctx, &app, image, &delta);
         PNTR_ASSERT(scroll.x > 0 && scroll.y == scrollY);
         test_key(&app, PNTR_APP_KEY_LEFT_SHIFT, false);
+    }
+
+    // Dragging a property hides the mouse, and keeps Nuklear's mouse where the drag started
+    // while the value follows how far the mouse moves, leaving out the jump to the center
+    // from hiding it. Letting go shows the mouse again.
+    {
+        int value = 100;
+        test_move(&app, 0, 0);
+        struct nk_rect bounds = test_property_frame(ctx, &app, image, &value);
+        float x = bounds.x + bounds.w / 2;
+        float y = bounds.y + bounds.h / 2;
+
+        test_mouse(&app, x, y, true);
+        test_property_frame(ctx, &app, image, &value);
+        PNTR_ASSERT(ctx->input.mouse.grabbed);
+        PNTR_ASSERT(test_mouse_shown);
+
+        test_move(&app, x + 20, y);
+        test_property_frame(ctx, &app, image, &value);
+        PNTR_ASSERT(!test_mouse_shown);
+        PNTR_ASSERT(app.mouseX == (float)(app.width / 2));
+        PNTR_ASSERT(value == 120);
+        PNTR_ASSERT(ctx->input.mouse.pos.x == (float)(int)x);
+
+        test_move(&app, app.mouseX + 5, app.mouseY + 5);
+        test_property_frame(ctx, &app, image, &value);
+        PNTR_ASSERT(!test_mouse_shown);
+        PNTR_ASSERT(value == 125);
+        PNTR_ASSERT(ctx->input.mouse.pos.x == (float)(int)x && ctx->input.mouse.pos.y == (float)(int)y);
+
+        test_mouse(&app, app.mouseX, app.mouseY, false);
+        test_property_frame(ctx, &app, image, &value);
+        PNTR_ASSERT(!ctx->input.mouse.grabbed);
+        test_property_frame(ctx, &app, image, &value);
+        PNTR_ASSERT(test_mouse_shown);
+        PNTR_ASSERT(value == 125);
+        PNTR_ASSERT(ctx->input.mouse.pos.x == (float)(int)app.mouseX);
     }
 
     pntr_unload_nuklear(ctx);

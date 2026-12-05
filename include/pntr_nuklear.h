@@ -139,6 +139,8 @@ PNTR_NUKLEAR_API void pntr_unload_nuklear(struct nk_context* ctx);
  *
  * The pntr_app integration is optional, and only used if pntr_app is included before pntr_nuklear.
  *
+ * While a property is dragged, the mouse is hidden with pntr_app_show_mouse(), and shown again after.
+ *
  * @see https://github.com/robloach/pntr_app
  *
  * @param ctx The nuklear context to handle the event.
@@ -359,6 +361,13 @@ typedef struct _pntr_nuklear_context {
      * flips on each press, assuming Caps Lock was off when the context was made.
      */
     bool capsLock;
+
+    /** Whether the mouse was hidden while Nuklear grabs it to drag a property. */
+    bool mouseHidden;
+
+    /** Where the app's mouse was at the last update, to measure how far a drag moves it. */
+    float mouseX;
+    float mouseY;
 
     /** Seconds since the last left click that could start a double click. */
     float doubleClickTime;
@@ -635,6 +644,9 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
     state->repeatKey = 0;
     state->repeatTime = 0.0f;
     state->capsLock = false;
+    state->mouseHidden = false;
+    state->mouseX = 0.0f;
+    state->mouseY = 0.0f;
     state->doubleClickTime = 1.0f;
     state->doubleClickX = 0;
     state->doubleClickY = 0;
@@ -813,11 +825,45 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
             }
         }
 
+        // Hide the mouse while Nuklear grabs it to drag a property, and show it again after.
+        // nk_input_end() in pntr_draw_nuklear() clears grab and ungrab before this runs, so
+        // this follows grabbed, which lasts for the whole drag.
+        bool grabbed = ctx->input.mouse.grabbed != 0;
+        if (grabbed != state->mouseHidden) {
+            float x = pntr_app_mouse_x(app);
+            float y = pntr_app_mouse_y(app);
+            pntr_app_show_mouse(app, !grabbed);
+            state->mouseHidden = grabbed;
+
+            // Hiding it may move it, as raylib centers it, which is not part of the drag.
+            state->mouseX += pntr_app_mouse_x(app) - x;
+            state->mouseY += pntr_app_mouse_y(app) - y;
+        }
+
         // Mouse, brought back into Nuklear's unscaled coordinates.
         float scale = pntr_nuklear_get_scale(ctx);
-        int mouseX = (int)((float)pntr_app_mouse_x(app) / scale);
-        int mouseY = (int)((float)pntr_app_mouse_y(app) / scale);
-        nk_input_motion(ctx, mouseX, mouseY);
+        int mouseX;
+        int mouseY;
+        if (grabbed) {
+            // pntr_app can't move the mouse back to where the drag started, so Nuklear's mouse
+            // stays there instead, and moves by how far the app's mouse has since the last
+            // update. What is lost to rounding carries over to the next one.
+            int dx = (int)((pntr_app_mouse_x(app) - state->mouseX) / scale);
+            int dy = (int)((pntr_app_mouse_y(app) - state->mouseY) / scale);
+            state->mouseX += (float)dx * scale;
+            state->mouseY += (float)dy * scale;
+            mouseX = (int)ctx->input.mouse.prev.x;
+            mouseY = (int)ctx->input.mouse.prev.y;
+            nk_input_motion(ctx, mouseX + dx, mouseY + dy);
+            ctx->input.mouse.pos = ctx->input.mouse.prev;
+        }
+        else {
+            mouseX = (int)((float)pntr_app_mouse_x(app) / scale);
+            mouseY = (int)((float)pntr_app_mouse_y(app) / scale);
+            nk_input_motion(ctx, mouseX, mouseY);
+            state->mouseX = pntr_app_mouse_x(app);
+            state->mouseY = pntr_app_mouse_y(app);
+        }
 
         // Shift turns the vertical wheel into horizontal scrolling, as most applications do.
         // Nuklear scrolls right on a negative x, so the wheel going down scrolls right.
