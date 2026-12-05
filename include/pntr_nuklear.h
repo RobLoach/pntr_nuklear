@@ -1028,9 +1028,11 @@ PNTR_NUKLEAR_API void pntr_draw_nuklear(pntr_image* dst, struct nk_context* ctx)
                     break;
                 }
 
-                // pntr spans 2 * radius + 1 pixels, so this keeps it inside of the scaled bounds.
-                int rx = (w - 1) / 2;
-                int ry = (h - 1) / 2;
+                // pntr spans 2 * radius + 1 pixels. Odd sizes fit the scaled bounds exactly, and
+                // even sizes round up, spilling 1px past the right and bottom, so that small
+                // shapes like the selected radio's 2x2 dot do not shrink to a single pixel.
+                int rx = w / 2;
+                int ry = h / 2;
                 if (rx == ry) {
                     pntr_draw_circle_fill(dst, x + rx, y + ry, rx, color);
                 }

@@ -343,13 +343,16 @@ int main(void) {
             pntr_draw_nuklear(target, ctx);
             ctx->style.window.fixed_background = background;
 
-            // Each shape touches the edges of its scaled bounds, and nothing outside of them.
-            struct { int x, y, w, h; } bounds[] = {{20, 20, 21, 21}, {60, 20, 20, 20}, {100, 20, 30, 20}, {140, 20, 20, 20}};
+            // Each shape touches the edges of its scaled bounds, and nothing outside of them,
+            // except that filled shapes of an even size round up, 1px past the right and bottom.
+            struct { int x, y, w, h; bool filled; } bounds[] = {{20, 20, 21, 21, true}, {60, 20, 20, 20, false}, {100, 20, 30, 20, true}, {140, 20, 20, 20, false}};
             for (int i = 0; i < 4; i++) {
                 int bx = (int)((float)bounds[i].x * scale);
                 int by = (int)((float)bounds[i].y * scale);
                 int bw = (int)((float)(bounds[i].x + bounds[i].w) * scale) - bx;
                 int bh = (int)((float)(bounds[i].y + bounds[i].h) * scale) - by;
+                int spillX = (bounds[i].filled && bw % 2 == 0) ? 1 : 0;
+                int spillY = (bounds[i].filled && bh % 2 == 0) ? 1 : 0;
                 int minX = 9999, minY = 9999, maxX = -1, maxY = -1;
                 for (int y = by - 3; y < by + bh + 3; y++) {
                     for (int x = bx - 3; x < bx + bw + 3; x++) {
@@ -363,10 +366,10 @@ int main(void) {
                 }
                 PNTR_ASSERT(minX == bx);
                 PNTR_ASSERT(minY == by);
-                PNTR_ASSERT(maxX <= bx + bw - 1);
-                PNTR_ASSERT(maxY <= by + bh - 1);
-                PNTR_ASSERT(maxX >= bx + bw - 2);
-                PNTR_ASSERT(maxY >= by + bh - 2);
+                PNTR_ASSERT(maxX <= bx + bw - 1 + spillX);
+                PNTR_ASSERT(maxY <= by + bh - 1 + spillY);
+                PNTR_ASSERT(maxX >= bx + bw - 2 + spillX);
+                PNTR_ASSERT(maxY >= by + bh - 2 + spillY);
             }
 
             // The half circle runs from 0 to PI, so it is filled right up to its left end.
