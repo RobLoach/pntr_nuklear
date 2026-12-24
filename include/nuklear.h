@@ -5,7 +5,7 @@
  *
  * UPSTREAM:
  *     https://github.com/Immediate-Mode-UI/Nuklear
- *     commit 4a6686d7460b1d2d5c4aae0c1e5d5e4c80c82f87
+ *     commit 915127a78a8e2695c6afcc3580697b4755a6cc83
  *
  * This is the single source of truth for Nuklear in this project: pntr_nuklear.h
  * includes "nuklear.h" with quotes, which resolves to this sibling file. Define
@@ -17238,6 +17238,7 @@ nk_font_bake_pack(struct nk_font_baker *baker,
         NK_ASSERT(rect_n == total_glyph_count);
         NK_ASSERT(char_n == total_glyph_count);
         NK_ASSERT(range_n == total_range_count);
+        NK_UNUSED(total_range_count);
     }
     *height = (int)nk_round_up_pow2((nk_uint)*height);
     *image_memory = (nk_size)(*width) * (nk_size)(*height);
@@ -30123,6 +30124,7 @@ nk_chart_begin_colored(struct nk_context *ctx, enum nk_chart_type type,
     slot->min = NK_MIN(min_value, max_value);
     slot->max = NK_MAX(min_value, max_value);
     slot->range = slot->max - slot->min;
+    NK_ASSERT(slot->range > 0);
     slot->show_markers = style->show_markers;}
 
     /* draw chart background */
@@ -30176,6 +30178,7 @@ nk_chart_add_slot_colored(struct nk_context *ctx, const enum nk_chart_type type,
     slot->min = NK_MIN(min_value, max_value);
     slot->max = NK_MAX(min_value, max_value);
     slot->range = slot->max - slot->min;
+    NK_ASSERT(slot->range > 0);
     slot->show_markers = style->show_markers;}
 }
 NK_API void
@@ -30198,13 +30201,11 @@ nk_chart_push_line(struct nk_context *ctx, struct nk_window *win,
     struct nk_rect bounds;
     struct nk_color color;
     float step;
-    float range;
     float ratio;
 
     NK_ASSERT(slot >= 0 && slot < NK_CHART_MAX_SLOT);
     step = g->w / (float)g->slots[slot].count;
-    range = g->slots[slot].max - g->slots[slot].min;
-    ratio = (value - g->slots[slot].min) / range;
+    ratio = (value - g->slots[slot].min) / g->slots[slot].range;
 
     if (g->slots[slot].index == 0) {
         /* first data point does not have a connection */
@@ -30364,7 +30365,7 @@ nk_plot(struct nk_context *ctx, enum nk_chart_type type, const float *values,
 
     NK_ASSERT(ctx);
     NK_ASSERT(values);
-    if (!ctx || !values || !count) return;
+    if (!ctx || !values || count <= 0) return;
 
     min_value = values[offset];
     max_value = values[offset];
@@ -30389,7 +30390,7 @@ nk_plot_function(struct nk_context *ctx, enum nk_chart_type type, void *userdata
 
     NK_ASSERT(ctx);
     NK_ASSERT(value_getter);
-    if (!ctx || !value_getter || !count) return;
+    if (!ctx || !value_getter || count <= 0) return;
 
     max_value = min_value = value_getter(userdata, offset);
     for (i = 0; i < count; ++i) {
