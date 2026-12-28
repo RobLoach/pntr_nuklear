@@ -670,8 +670,8 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
     #ifndef PNTR_APP_API
         return;
     #else
-        // Set up the clipboard if needed.
-        if (ctx->clip.userdata.ptr == NULL) {
+        // Set up the clipboard, unless the application has its own.
+        if (ctx->clip.copy == NULL && ctx->clip.paste == NULL) {
             ctx->clip.userdata.ptr = app;
             ctx->clip.copy = pntr_nuklear_clipboard_copy;
             ctx->clip.paste = pntr_nuklear_clipboard_paste;
