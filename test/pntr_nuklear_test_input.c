@@ -108,6 +108,15 @@ static void test_wheel(pntr_app* app, int wheel) {
 }
 
 /**
+ * An application's own clipboard callback.
+ */
+static void test_clipboard_copy(nk_handle userdata, const char* text, int len) {
+    (void)userdata;
+    (void)text;
+    (void)len;
+}
+
+/**
  * Feed the app's input into Nuklear for one frame.
  */
 static void test_update(struct nk_context* ctx, pntr_app* app, float deltaTime) {
@@ -437,6 +446,21 @@ int main(void) {
         scroll = test_scroll_frame(ctx, &app, image, &delta);
         PNTR_ASSERT(scroll.x > 0 && scroll.y == scrollY);
         test_key(&app, PNTR_APP_KEY_LEFT_SHIFT, false);
+    }
+
+    // The clipboard is pntr_app's, unless the application set its own, even without any userdata.
+    {
+        PNTR_ASSERT(ctx->clip.copy == pntr_nuklear_clipboard_copy);
+        PNTR_ASSERT(ctx->clip.paste == pntr_nuklear_clipboard_paste);
+        PNTR_ASSERT(ctx->clip.userdata.ptr == &app);
+
+        struct nk_context* other = pntr_load_nuklear(font);
+        PNTR_ASSERT(other);
+        other->clip.copy = test_clipboard_copy;
+        test_update(other, &app, 0.016f);
+        PNTR_ASSERT(other->clip.copy == test_clipboard_copy);
+        PNTR_ASSERT(other->clip.userdata.ptr == NULL);
+        pntr_unload_nuklear(other);
     }
 
     // Dragging a property hides the mouse, and keeps Nuklear's mouse where the drag started
