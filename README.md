@@ -146,6 +146,8 @@ Nuklear's own `nk_image_ptr()` works too, and draws the whole image:
 nk_image(ctx, nk_image_ptr(app->image));
 ```
 
+Images drawn smaller than they are average all of their pixels, every frame. To show a small version of a large image, such as a photo's thumbnail, resize it once with `pntr_image_resize()` instead.
+
 ### Nuklear
 
 Nuklear is vendored at [`include/nuklear.h`](include/nuklear.h), and that copy is

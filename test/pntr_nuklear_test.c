@@ -317,6 +317,54 @@ int main(void) {
         pntr_unload_image(source);
     }
 
+    // An image drawn smaller averages all of its pixels, so black and white columns turn gray.
+    {
+        pntr_image* source = pntr_gen_image_color(64, 64, PNTR_WHITE);
+        PNTR_ASSERT(source);
+        for (int x = 0; x < 64; x += 4) {
+            pntr_draw_line_vertical(source, x, 0, 64, PNTR_BLACK);
+        }
+        pntr_image* target = pntr_gen_image_color(320, 220, PNTR_RED);
+        PNTR_ASSERT(target);
+
+        struct nk_rect bounds = nk_rect(0, 0, 0, 0);
+        if (nk_begin(ctx, "Shrunk", nk_rect(0, 0, 150, 100), NK_WINDOW_NO_SCROLLBAR)) {
+            nk_layout_row_static(ctx, 16, 16, 1);
+            bounds = nk_widget_bounds(ctx);
+            nk_image(ctx, pntr_image_nk(source));
+        }
+        nk_end(ctx);
+        pntr_draw_nuklear(target, ctx);
+
+        // Each pixel covers one black column, and three white ones.
+        PNTR_ASSERT(bounds.w == 16.0f && bounds.h == 16.0f);
+        for (int x = 0; x < 16; x++) {
+            pntr_color color = pntr_image_get_color(target, (int)bounds.x + x, (int)bounds.y + 8);
+            PNTR_ASSERT(pntr_color_r(color) >= 180 && pntr_color_r(color) <= 200);
+        }
+
+        pntr_unload_image(target);
+        pntr_unload_image(source);
+    }
+
+    // Text scaled down keeps every part of its letters: a font of one glyph, that is white only
+    // where nearest neighbour does not look, still has some of it left.
+    {
+        pntr_image* atlas = pntr_gen_image_color(4, 4, PNTR_BLANK);
+        PNTR_ASSERT(atlas);
+        for (int y = 0; y < 4; y++) {
+            pntr_draw_point(atlas, 1, y, PNTR_WHITE);
+            pntr_draw_point(atlas, 3, y, PNTR_WHITE);
+        }
+        pntr_font* lines = pntr_load_font_tty_from_image(atlas, 4, 4, "A");
+        PNTR_ASSERT(lines);
+        pntr_font* small = _pntr_nuklear_scaled_font_get((_pntr_nuklear_context*)ctx, lines, 0.5f, PNTR_WHITE);
+        PNTR_ASSERT(small != NULL);
+        PNTR_ASSERT(pntr_color_a(pntr_image_get_color(small->atlas, 0, 0)) > 100);
+        _pntr_nuklear_clear_scaled_fonts((_pntr_nuklear_context*)ctx);
+        pntr_unload_font(lines);
+    }
+
     // Circles, ellipses and arcs stay inside of the bounds Nuklear gave them, and arcs
     // reach the end of their sweep, both unscaled and once scaled up.
     {
