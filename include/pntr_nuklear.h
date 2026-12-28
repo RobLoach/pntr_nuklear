@@ -390,14 +390,9 @@ typedef struct _pntr_nuklear_context {
  */
 static void _pntr_nuklear_clear_scaled_fonts(_pntr_nuklear_context* state) {
     for (int i = 0; i < PNTR_NUKLEAR_FONT_CACHE_SIZE; i++) {
-        if (state->scaledFonts[i].source != NULL) {
-            pntr_unload_font(state->scaledFonts[i].scaled);
-        }
-        state->scaledFonts[i].source = NULL;
-        state->scaledFonts[i].scale = 0.0f;
-        state->scaledFonts[i].color.value = 0;
-        state->scaledFonts[i].scaled = NULL;
+        pntr_unload_font(state->scaledFonts[i].scaled);
     }
+    PNTR_MEMSET((void*)state->scaledFonts, 0, sizeof(state->scaledFonts));
     state->scaledFontsNext = 0;
 }
 
@@ -550,14 +545,12 @@ static nk_rune pntr_nuklear_default_key_char(pntr_app_key key, bool shift) {
 #endif
 
 /**
- * Whether holding the given key down repeats it: the editing and navigation keys,
- * and any key that types a character.
+ * Whether holding the given key down repeats it, though it doesn't type a character, like
+ * the editing and navigation keys.
  *
  * @internal
  */
-static bool _pntr_nuklear_key_repeats(pntr_app* app, pntr_app_key key, bool shift) {
-    // The default PNTR_NUKLEAR_KEY_CHAR() does not use the app.
-    (void)app;
+static bool _pntr_nuklear_key_repeats(pntr_app_key key) {
     switch (key) {
         case PNTR_APP_KEY_BACKSPACE:
         case PNTR_APP_KEY_DELETE:
@@ -569,9 +562,8 @@ static bool _pntr_nuklear_key_repeats(pntr_app* app, pntr_app_key key, bool shif
         case PNTR_APP_KEY_DOWN:
             return true;
         default:
-            break;
+            return false;
     }
-    return PNTR_NUKLEAR_KEY_CHAR(app, key, shift) != 0;
 }
 
 /**
@@ -613,11 +605,15 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
     if (state == NULL) {
         return NULL;
     }
+    PNTR_MEMSET((void*)state, 0, sizeof(_pntr_nuklear_context));
+    state->scale = 1.0f;
+    state->doubleClickTime = 1.0f;
     struct nk_context* ctx = &state->ctx;
     struct nk_user_font* userFont = &state->font;
 
     // Allocator
     struct nk_allocator allocator;
+    allocator.userdata.ptr = NULL;
     allocator.alloc = pntr_nuklear_alloc;
     allocator.free = pntr_nuklear_free;
 
@@ -641,19 +637,6 @@ PNTR_NUKLEAR_API struct nk_context* pntr_load_nuklear(pntr_font* font) {
         pntr_unload_memory(state);
         return NULL;
     }
-
-    state->scale = 1.0f;
-    state->repeatKey = 0;
-    state->repeatTime = 0.0f;
-    state->capsLock = false;
-    state->mouseHidden = false;
-    state->mouseX = 0.0f;
-    state->mouseY = 0.0f;
-    state->doubleClickTime = 1.0f;
-    state->doubleClickX = 0;
-    state->doubleClickY = 0;
-    PNTR_MEMSET(state->scaledFonts, 0, sizeof(state->scaledFonts));
-    state->scaledFontsNext = 0;
 
     // Let Nuklear know that it may now process events.
     nk_input_begin(ctx);
@@ -735,18 +718,9 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         nk_input_key(ctx, NK_KEY_SCROLL_DOWN, !control && pntr_app_key_down(app, PNTR_APP_KEY_PAGE_DOWN));
         nk_input_key(ctx, NK_KEY_SCROLL_UP, !control && pntr_app_key_down(app, PNTR_APP_KEY_PAGE_UP));
 
-        nk_input_key(ctx, NK_KEY_F1, pntr_app_key_down(app, PNTR_APP_KEY_F1));
-        nk_input_key(ctx, NK_KEY_F2, pntr_app_key_down(app, PNTR_APP_KEY_F2));
-        nk_input_key(ctx, NK_KEY_F3, pntr_app_key_down(app, PNTR_APP_KEY_F3));
-        nk_input_key(ctx, NK_KEY_F4, pntr_app_key_down(app, PNTR_APP_KEY_F4));
-        nk_input_key(ctx, NK_KEY_F5, pntr_app_key_down(app, PNTR_APP_KEY_F5));
-        nk_input_key(ctx, NK_KEY_F6, pntr_app_key_down(app, PNTR_APP_KEY_F6));
-        nk_input_key(ctx, NK_KEY_F7, pntr_app_key_down(app, PNTR_APP_KEY_F7));
-        nk_input_key(ctx, NK_KEY_F8, pntr_app_key_down(app, PNTR_APP_KEY_F8));
-        nk_input_key(ctx, NK_KEY_F9, pntr_app_key_down(app, PNTR_APP_KEY_F9));
-        nk_input_key(ctx, NK_KEY_F10, pntr_app_key_down(app, PNTR_APP_KEY_F10));
-        nk_input_key(ctx, NK_KEY_F11, pntr_app_key_down(app, PNTR_APP_KEY_F11));
-        nk_input_key(ctx, NK_KEY_F12, pntr_app_key_down(app, PNTR_APP_KEY_F12));
+        for (int i = 0; i < 12; i++) {
+            nk_input_key(ctx, (enum nk_keys)(NK_KEY_F1 + i), pntr_app_key_down(app, (pntr_app_key)(PNTR_APP_KEY_F1 + i)));
+        }
 
         if (pntr_app_key_pressed(app, PNTR_APP_KEY_CAPS_LOCK)) {
             state->capsLock = !state->capsLock;
@@ -755,14 +729,17 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         // Keyboard text input. Translation is layout-aware when
         // PNTR_NUKLEAR_KEY_CHAR is overridden; otherwise falls back to US QWERTY.
         // Caps Lock flips the shift it is given for the letters.
-        if (!control) {
-            for (int k = PNTR_APP_KEY_FIRST; k < PNTR_APP_KEY_LAST; k++) {
-                if (pntr_app_key_pressed(app, (pntr_app_key)k)) {
-                    nk_rune c = (nk_rune)PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)k, _pntr_nuklear_key_shift(state, (pntr_app_key)k, shift));
-                    if (c != 0) {
-                        nk_input_unicode(ctx, c);
-                    }
-                }
+        int pressed = 0;
+        for (int k = PNTR_APP_KEY_FIRST; k < PNTR_APP_KEY_LAST; k++) {
+            if (!pntr_app_key_pressed(app, (pntr_app_key)k)) {
+                continue;
+            }
+            nk_rune c = (nk_rune)PNTR_NUKLEAR_KEY_CHAR(app, (pntr_app_key)k, _pntr_nuklear_key_shift(state, (pntr_app_key)k, shift));
+            if (c != 0 && !control) {
+                nk_input_unicode(ctx, c);
+            }
+            if (c != 0 || _pntr_nuklear_key_repeats((pntr_app_key)k)) {
+                pressed = k;
             }
         }
 
@@ -770,13 +747,6 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         // pressed that repeats is pressed again once it has been held down for
         // PNTR_NUKLEAR_KEY_REPEAT_DELAY seconds, then every PNTR_NUKLEAR_KEY_REPEAT_RATE.
         {
-            int pressed = 0;
-            for (int k = PNTR_APP_KEY_FIRST; k < PNTR_APP_KEY_LAST; k++) {
-                if (pntr_app_key_pressed(app, (pntr_app_key)k) && _pntr_nuklear_key_repeats(app, (pntr_app_key)k, _pntr_nuklear_key_shift(state, (pntr_app_key)k, shift))) {
-                    pressed = k;
-                }
-            }
-
             bool repeat = false;
             if (pressed != 0) {
                 state->repeatKey = pressed;
@@ -918,25 +888,6 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
 #endif
 
 /**
- * Draw a filled polygon using Nuklear values.
- *
- * @see nk_rawfb_fill_polygon()
- * @see https://github.com/Immediate-Mode-UI/Nuklear/blob/master/demo/rawfb/nuklear_rawfb.h
- */
-PNTR_NUKLEAR_API void pntr_nuklear_draw_polygon_fill(pntr_image* dst, const struct nk_vec2i *pnts, int count, pntr_color col) {
-    if (count == 0) return;
-    NK_ASSERT(count <= PNTR_NUKLEAR_MAX_POLYGON_POINTS);
-    if (count > PNTR_NUKLEAR_MAX_POLYGON_POINTS)
-        count = PNTR_NUKLEAR_MAX_POLYGON_POINTS;
-    pntr_vector points[PNTR_NUKLEAR_MAX_POLYGON_POINTS];
-    for (int i = 0; i < count; i++) {
-        points[i].x = pnts[i].x;
-        points[i].y = pnts[i].y;
-    }
-    pntr_draw_polygon_fill(dst, points, count, col);
-}
-
-/**
  * Apply a Nuklear scissor to the image, restricted to the clip the caller had set.
  *
  * pntr_image_set_clip() only intersects against the image bounds, so handing it a
@@ -998,6 +949,31 @@ static int _pntr_nuklear_scale(float scale, int value) {
 static int _pntr_nuklear_scale_thickness(float scale, float thickness) {
     int scaled = (int)(thickness * scale);
     return (scaled < 1 && thickness >= 1.0f) ? 1 : scaled;
+}
+
+/**
+ * Scale Nuklear points to the destination image, up to PNTR_NUKLEAR_MAX_POLYGON_POINTS of them.
+ *
+ * @internal
+ *
+ * @return How many points there are.
+ */
+static int _pntr_nuklear_points(pntr_vector* points, const struct nk_vec2i* pnts, int count, float scale) {
+    NK_ASSERT(count <= PNTR_NUKLEAR_MAX_POLYGON_POINTS);
+    if (count > PNTR_NUKLEAR_MAX_POLYGON_POINTS) {
+        count = PNTR_NUKLEAR_MAX_POLYGON_POINTS;
+    }
+    for (int i = 0; i < count; i++) {
+        points[i].x = _pntr_nuklear_scale(scale, pnts[i].x);
+        points[i].y = _pntr_nuklear_scale(scale, pnts[i].y);
+    }
+    return count;
+}
+
+PNTR_NUKLEAR_API void pntr_nuklear_draw_polygon_fill(pntr_image* dst, const struct nk_vec2i *pnts, int count, pntr_color col) {
+    pntr_vector points[PNTR_NUKLEAR_MAX_POLYGON_POINTS];
+    count = _pntr_nuklear_points(points, pnts, count, 1.0f);
+    pntr_draw_polygon_fill(dst, points, count, col);
 }
 
 PNTR_NUKLEAR_API void pntr_draw_nuklear(pntr_image* dst, struct nk_context* ctx) {
@@ -1183,41 +1159,23 @@ PNTR_NUKLEAR_API void pntr_draw_nuklear(pntr_image* dst, struct nk_context* ctx)
 
             case NK_COMMAND_POLYGON: {
                 const struct nk_command_polygon *p = (const struct nk_command_polygon*)cmd;
-                pntr_color color = pntr_nk_color_to_color(p->color);
-                NK_ASSERT(p->point_count <= PNTR_NUKLEAR_MAX_POLYGON_POINTS);
-                int count = (p->point_count < PNTR_NUKLEAR_MAX_POLYGON_POINTS) ? p->point_count : PNTR_NUKLEAR_MAX_POLYGON_POINTS;
                 pntr_vector points[PNTR_NUKLEAR_MAX_POLYGON_POINTS];
-                for (int i = 0; i < count; i++) {
-                    points[i].x = PNTR_NUKLEAR_S(p->points[i].x);
-                    points[i].y = PNTR_NUKLEAR_S(p->points[i].y);
-                }
-                pntr_draw_polygon_thick(dst, points, count, PNTR_NUKLEAR_THICK(p->line_thickness), color);
+                int count = _pntr_nuklear_points(points, p->points, p->point_count, scale);
+                pntr_draw_polygon_thick(dst, points, count, PNTR_NUKLEAR_THICK(p->line_thickness), pntr_nk_color_to_color(p->color));
             } break;
 
             case NK_COMMAND_POLYGON_FILLED: {
                 const struct nk_command_polygon_filled *p = (const struct nk_command_polygon_filled*)cmd;
-                pntr_color color = pntr_nk_color_to_color(p->color);
-                NK_ASSERT(p->point_count <= PNTR_NUKLEAR_MAX_POLYGON_POINTS);
-                int count = (p->point_count < PNTR_NUKLEAR_MAX_POLYGON_POINTS) ? p->point_count : PNTR_NUKLEAR_MAX_POLYGON_POINTS;
                 pntr_vector points[PNTR_NUKLEAR_MAX_POLYGON_POINTS];
-                for (int i = 0; i < count; i++) {
-                    points[i].x = PNTR_NUKLEAR_S(p->points[i].x);
-                    points[i].y = PNTR_NUKLEAR_S(p->points[i].y);
-                }
-                pntr_draw_polygon_fill(dst, points, count, color);
+                int count = _pntr_nuklear_points(points, p->points, p->point_count, scale);
+                pntr_draw_polygon_fill(dst, points, count, pntr_nk_color_to_color(p->color));
             } break;
 
             case NK_COMMAND_POLYLINE: {
                 const struct nk_command_polyline *p = (const struct nk_command_polyline *)cmd;
-                pntr_color color = pntr_nk_color_to_color(p->color);
-                NK_ASSERT(p->point_count <= PNTR_NUKLEAR_MAX_POLYGON_POINTS);
-                int count = (p->point_count < PNTR_NUKLEAR_MAX_POLYGON_POINTS) ? p->point_count : PNTR_NUKLEAR_MAX_POLYGON_POINTS;
                 pntr_vector points[PNTR_NUKLEAR_MAX_POLYGON_POINTS];
-                for (int i = 0; i < count; i++) {
-                    points[i].x = PNTR_NUKLEAR_S(p->points[i].x);
-                    points[i].y = PNTR_NUKLEAR_S(p->points[i].y);
-                }
-                pntr_draw_polyline_thick(dst, points, count, PNTR_NUKLEAR_THICK(p->line_thickness), color);
+                int count = _pntr_nuklear_points(points, p->points, p->point_count, scale);
+                pntr_draw_polyline_thick(dst, points, count, PNTR_NUKLEAR_THICK(p->line_thickness), pntr_nk_color_to_color(p->color));
             } break;
 
             case NK_COMMAND_TEXT: {
@@ -1255,10 +1213,6 @@ PNTR_NUKLEAR_API void pntr_draw_nuklear(pntr_image* dst, struct nk_context* ctx)
 
             case NK_COMMAND_IMAGE: {
                 const struct nk_command_image *i = (const struct nk_command_image *)cmd;
-                if (i == NULL) {
-                    break;
-                }
-
                 pntr_image* image = (pntr_image*)(i->img.handle.ptr);
                 if (image == NULL) {
                     break;
@@ -1386,22 +1340,11 @@ PNTR_NUKLEAR_API pntr_vector pntr_nk_vec2i_to_vector(struct nk_vec2i vector) {
 }
 
 PNTR_NUKLEAR_API struct nk_image pntr_image_nk(pntr_image* image) {
-	struct nk_image out;
-
-    if (image != NULL) {
-        out.handle.ptr = (void*)image;
-        out.w = (nk_ushort)image->width;
-        out.h = (nk_ushort)image->height;
-        out.region[0] = 0;
-        out.region[1] = 0;
-        out.region[2] = out.w;
-        out.region[3] = out.h;
+    if (image == NULL) {
+        return nk_image_ptr(NULL);
     }
-    else {
-        nk_zero(&out, sizeof(struct nk_image));
-    }
-
-    return out;
+    return nk_subimage_ptr(image, (nk_ushort)image->width, (nk_ushort)image->height,
+        nk_rect(0, 0, (float)image->width, (float)image->height));
 }
 
 #ifdef __cplusplus
