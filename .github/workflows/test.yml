@@ -12,10 +12,27 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Configure
-        run: cmake -B build -DCMAKE_BUILD_TYPE=Debug -DPNTR_NUKLEAR_BUILD_EXAMPLES=ON -DPNTR_NUKLEAR_BUILD_EXAMPLES_RAYLIB=OFF
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Debug -DPNTR_NUKLEAR_BUILD_EXAMPLES=ON -DPNTR_NUKLEAR_BUILD_EXAMPLES_RAYLIB=OFF -DCMAKE_C_FLAGS="-fsanitize=address,undefined -fno-sanitize-recover=all"
 
       - name: Build
         run: cmake --build build
 
       - name: Test
         run: ctest --test-dir build --output-on-failure
+
+  # Only builds the examples, as raylib needs a display to run.
+  raylib:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install raylib's dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libgl1-mesa-dev libwayland-dev libx11-dev libxcursor-dev libxi-dev libxinerama-dev libxkbcommon-dev libxrandr-dev
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release -DPNTR_NUKLEAR_BUILD_EXAMPLES_CLI=OFF -DPNTR_NUKLEAR_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build --parallel
