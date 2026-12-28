@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>pntr_nuklear</title>
+  <style>
+    body { margin: 0; background: #141414; color: #ddd; font-family: sans-serif; text-align: center; }
+    nav { padding: 1em; }
+    a { color: #89b4fa; margin: 0 0.5em; }
+    canvas { max-width: 100%; height: auto; }
+  </style>
+</head>
+<body>
+  <nav>
+    <a href="pntr_nuklear_demo.html">Demo</a>
+    <a href="pntr_nuklear_example.html">Example</a>
+    <a href="pntr_nuklear_font.html">Font</a>
+    <a href="pntr_nuklear_image.html">Image</a>
+    <a href="https://github.com/RobLoach/pntr_nuklear">GitHub</a>
+  </nav>
+  <div id="status">Loading...</div>
+  <canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
+  <script>
+    var Module = {
+      canvas: document.getElementById('canvas'),
+      setStatus: function(text) { document.getElementById('status').textContent = text; }
+    };
+  </script>
+  {{{ SCRIPT }}}
+</body>
+</html>

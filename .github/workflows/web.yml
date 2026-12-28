@@ -1,0 +1,38 @@
+name: Web
+
+on:
+  push:
+    branches: [master]
+  pull_request:
+  workflow_dispatch:
+
+# Builds the examples for the web, and deploys them to GitHub Pages from master.
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: mymindstorm/setup-emsdk@v14
+
+      - name: Configure
+        run: emcmake cmake -B build -DCMAKE_BUILD_TYPE=Release -DPNTR_NUKLEAR_BUILD_EXAMPLES_RAYLIB=OFF -DPNTR_NUKLEAR_BUILD_TESTS=OFF
+
+      - name: Build
+        run: cmake --build build
+
+      - name: Collect
+        run: |
+          mkdir public
+          cp build/examples/*.html build/examples/*.js build/examples/*.wasm build/examples/*.data public/
+          cp public/pntr_nuklear_demo.html public/index.html
+
+      - name: Deploy
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/master'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: public

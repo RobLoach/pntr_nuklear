@@ -23,6 +23,7 @@ endif()
 option(PNTR_NUKLEAR_BUILD_EXAMPLES "pntr_nuklear: Examples" ${PNTR_NUKLEAR_IS_MAIN})
 option(PNTR_NUKLEAR_BUILD_EXAMPLES_RAYLIB "pntr_nuklear: raylib Examples" ${PNTR_NUKLEAR_IS_MAIN})
 option(PNTR_NUKLEAR_BUILD_EXAMPLES_CLI "pntr_nuklear: CLI Examples" ${PNTR_NUKLEAR_IS_MAIN})
+option(PNTR_NUKLEAR_BUILD_EXAMPLES_WEB "pntr_nuklear: Web Examples, with Emscripten" ${PNTR_NUKLEAR_IS_MAIN})
 option(PNTR_NUKLEAR_BUILD_TESTS "pntr_nuklear: Test" ${PNTR_NUKLEAR_IS_MAIN})
 
 if (PNTR_NUKLEAR_BUILD_EXAMPLES)

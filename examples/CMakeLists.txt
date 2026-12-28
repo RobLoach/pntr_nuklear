@@ -54,6 +54,25 @@ foreach (example_source ${example_sources})
         list(APPEND example_targets ${example_name_cli})
     endif()
 
+    # Web
+    if (PNTR_NUKLEAR_BUILD_EXAMPLES_WEB AND EMSCRIPTEN)
+        set(example_name_web ${example_name}_web)
+
+        add_executable(${example_name_web}
+            ${example_source_source}
+        )
+        target_link_libraries(${example_name_web} PUBLIC ${example_libraries})
+        target_compile_definitions(${example_name_web} PUBLIC PNTR_APP_WEB)
+        set_target_properties(${example_name_web} PROPERTIES OUTPUT_NAME ${example_name} SUFFIX ".html")
+        target_link_options(${example_name_web} PRIVATE
+            -sALLOW_MEMORY_GROWTH
+            "SHELL:--preload-file ${CMAKE_CURRENT_SOURCE_DIR}/resources@/resources"
+            "SHELL:--shell-file ${CMAKE_CURRENT_SOURCE_DIR}/web.html"
+        )
+        set_property(TARGET ${example_name_web} APPEND PROPERTY LINK_DEPENDS ${CMAKE_CURRENT_SOURCE_DIR}/web.html)
+        list(APPEND example_targets ${example_name_web})
+    endif()
+
     # C99 Standard and warnings, matching the test target. Warnings are not
     # errors here: the vendored Nuklear demo code should never block a build.
     foreach (example_target ${example_targets})

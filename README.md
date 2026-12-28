@@ -4,6 +4,8 @@
 
 ![Screenshot of pntr_nuklear](test/pntr_nuklear_test.png)
 
+Try the [demo in your browser](https://robloach.github.io/pntr_nuklear/).
+
 ## Usage
 
 With [pntr_app](https://github.com/robloach/pntr_app), call `pntr_nuklear_update()` to pass input to Nuklear, build the GUI, then draw it with `pntr_draw_nuklear()` every frame. Include `pntr_app.h` before `pntr_nuklear.h`, so that the input handling is compiled in.
@@ -163,6 +165,16 @@ before including `pntr_nuklear.h`:
 `#define PNTR_NUKLEAR_NUKLEAR_H <nuklear.h>` works too, but only when your own
 include directory comes before this one on the include path, since `include/`
 holds a `nuklear.h` of its own. A path leaves no room for doubt.
+
+### Web
+
+The examples also build for the web with [Emscripten](https://emscripten.org):
+
+``` sh
+emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release -DPNTR_NUKLEAR_BUILD_EXAMPLES_RAYLIB=OFF -DPNTR_NUKLEAR_BUILD_TESTS=OFF
+cmake --build build-web
+emrun build-web/examples/pntr_nuklear_demo.html
+```
 
 ## License
 
