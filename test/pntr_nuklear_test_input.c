@@ -193,6 +193,21 @@ static bool test_click(struct nk_context* ctx, pntr_app* app, pntr_image* image,
 }
 
 /**
+ * Run a frame with a single button in it, and return whether it was clicked.
+ */
+static bool test_button_frame(struct nk_context* ctx, pntr_app* app, pntr_image* image) {
+    bool clicked = false;
+    test_update(ctx, app, 0.016f);
+    if (nk_begin(ctx, "Button", nk_rect(0, 0, 300, 100), NK_WINDOW_NO_SCROLLBAR)) {
+        nk_layout_row_dynamic(ctx, 60, 1);
+        clicked = nk_button_label(ctx, "Click") != 0;
+    }
+    nk_end(ctx);
+    test_end(ctx, app, image);
+    return clicked;
+}
+
+/**
  * Run a frame with a single text field in it, focusing it when asked. Each kind of
  * field gets its own window, so one's edit mode doesn't carry over to the other.
  */
@@ -421,6 +436,46 @@ int main(void) {
         PNTR_ASSERT(test_click(other, &otherApp, image, 50, 50, 0.05f));
 
         pntr_unload_nuklear(other);
+    }
+
+    // A click or key that comes and goes between two frames is down for one, then up again.
+    {
+        struct nk_context* quick = pntr_load_nuklear(font);
+        PNTR_ASSERT(quick);
+        test_move(&app, 100, 40);
+        PNTR_ASSERT(!test_button_frame(quick, &app, image));
+        test_mouse(&app, 100, 40, true);
+        test_mouse(&app, 100, 40, false);
+        int clicks = 0;
+        for (int i = 0; i < 4; i++) {
+            clicks += test_button_frame(quick, &app, image) ? 1 : 0;
+        }
+        PNTR_ASSERT(clicks == 1);
+
+        // Two of them soon after each other are a double click.
+        test_update(quick, &app, 1.0f);
+        test_end(quick, &app, image);
+        for (int i = 0; i < 2; i++) {
+            test_mouse(&app, 100, 40, true);
+            test_mouse(&app, 100, 40, false);
+            test_update(quick, &app, 0.05f);
+            PNTR_ASSERT((quick->input.mouse.buttons[NK_BUTTON_DOUBLE].down != 0) == (i == 1));
+            test_end(quick, &app, image);
+            test_update(quick, &app, 0.05f);
+            PNTR_ASSERT(quick->input.mouse.buttons[NK_BUTTON_DOUBLE].down == 0);
+            test_end(quick, &app, image);
+        }
+
+        test_key(&app, PNTR_APP_KEY_BACKSPACE, true);
+        test_key(&app, PNTR_APP_KEY_BACKSPACE, false);
+        test_update(quick, &app, 0.016f);
+        PNTR_ASSERT(test_pressed(quick, NK_KEY_BACKSPACE));
+        test_end(quick, &app, image);
+        test_update(quick, &app, 0.016f);
+        PNTR_ASSERT(!test_pressed(quick, NK_KEY_BACKSPACE));
+        PNTR_ASSERT(!quick->input.keyboard.keys[NK_KEY_BACKSPACE].down);
+        test_end(quick, &app, image);
+        pntr_unload_nuklear(quick);
     }
 
     // The mouse wheel scrolls down, and with Shift held, scrolls right instead.
