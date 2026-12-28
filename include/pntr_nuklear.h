@@ -546,6 +546,26 @@ static nk_rune pntr_nuklear_default_key_char(pntr_app_key key, bool shift) {
 #endif
 
 /**
+ * Whether the given key is down, or was pressed and already let go of since the last update. Nuklear
+ * then sees it go down in this update, and up in the next, rather than missing it.
+ *
+ * @internal
+ */
+static bool _pntr_nuklear_key_down(pntr_app* app, pntr_app_key key) {
+    return pntr_app_key_down(app, key) || pntr_app_key_pressed(app, key);
+}
+
+/**
+ * Whether the given mouse button is down, or was clicked since the last update.
+ *
+ * @see _pntr_nuklear_key_down()
+ * @internal
+ */
+static bool _pntr_nuklear_mouse_button_down(pntr_app* app, pntr_app_mouse_button button) {
+    return pntr_app_mouse_button_down(app, button) || pntr_app_mouse_button_pressed(app, button);
+}
+
+/**
  * Whether holding the given key down repeats it, though it doesn't type a character, like
  * the editing and navigation keys.
  *
@@ -684,43 +704,43 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         ctx->delta_time_seconds = pntr_app_delta_time(app);
 
         // Keyboard
-        bool shift = pntr_app_key_down(app, PNTR_APP_KEY_LEFT_SHIFT) || pntr_app_key_down(app, PNTR_APP_KEY_RIGHT_SHIFT);
-        bool control = pntr_app_key_down(app, PNTR_APP_KEY_LEFT_CONTROL) || pntr_app_key_down(app, PNTR_APP_KEY_RIGHT_CONTROL);
-        nk_input_key(ctx, NK_KEY_ALT, pntr_app_key_down(app, PNTR_APP_KEY_LEFT_ALT) || pntr_app_key_down(app, PNTR_APP_KEY_RIGHT_ALT));
+        bool shift = _pntr_nuklear_key_down(app, PNTR_APP_KEY_LEFT_SHIFT) || _pntr_nuklear_key_down(app, PNTR_APP_KEY_RIGHT_SHIFT);
+        bool control = _pntr_nuklear_key_down(app, PNTR_APP_KEY_LEFT_CONTROL) || _pntr_nuklear_key_down(app, PNTR_APP_KEY_RIGHT_CONTROL);
+        nk_input_key(ctx, NK_KEY_ALT, _pntr_nuklear_key_down(app, PNTR_APP_KEY_LEFT_ALT) || _pntr_nuklear_key_down(app, PNTR_APP_KEY_RIGHT_ALT));
         nk_input_key(ctx, NK_KEY_SHIFT, shift);
         nk_input_key(ctx, NK_KEY_CTRL, control);
-        nk_input_key(ctx, NK_KEY_DEL, pntr_app_key_down(app, PNTR_APP_KEY_DELETE));
-        nk_input_key(ctx, NK_KEY_ENTER, pntr_app_key_down(app, PNTR_APP_KEY_ENTER) || pntr_app_key_down(app, PNTR_APP_KEY_KP_ENTER));
-        nk_input_key(ctx, NK_KEY_TAB, pntr_app_key_down(app, PNTR_APP_KEY_TAB));
-        nk_input_key(ctx, NK_KEY_BACKSPACE, pntr_app_key_down(app, PNTR_APP_KEY_BACKSPACE));
-        nk_input_key(ctx, NK_KEY_COPY, control && pntr_app_key_down(app, PNTR_APP_KEY_C));
-        nk_input_key(ctx, NK_KEY_CUT, control && pntr_app_key_down(app, PNTR_APP_KEY_X));
-        nk_input_key(ctx, NK_KEY_PASTE, control && pntr_app_key_down(app, PNTR_APP_KEY_V));
-        nk_input_key(ctx, NK_KEY_UP, pntr_app_key_down(app, PNTR_APP_KEY_UP));
-        nk_input_key(ctx, NK_KEY_DOWN, pntr_app_key_down(app, PNTR_APP_KEY_DOWN));
+        nk_input_key(ctx, NK_KEY_DEL, _pntr_nuklear_key_down(app, PNTR_APP_KEY_DELETE));
+        nk_input_key(ctx, NK_KEY_ENTER, _pntr_nuklear_key_down(app, PNTR_APP_KEY_ENTER) || _pntr_nuklear_key_down(app, PNTR_APP_KEY_KP_ENTER));
+        nk_input_key(ctx, NK_KEY_TAB, _pntr_nuklear_key_down(app, PNTR_APP_KEY_TAB));
+        nk_input_key(ctx, NK_KEY_BACKSPACE, _pntr_nuklear_key_down(app, PNTR_APP_KEY_BACKSPACE));
+        nk_input_key(ctx, NK_KEY_COPY, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_C));
+        nk_input_key(ctx, NK_KEY_CUT, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_X));
+        nk_input_key(ctx, NK_KEY_PASTE, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_V));
+        nk_input_key(ctx, NK_KEY_UP, _pntr_nuklear_key_down(app, PNTR_APP_KEY_UP));
+        nk_input_key(ctx, NK_KEY_DOWN, _pntr_nuklear_key_down(app, PNTR_APP_KEY_DOWN));
         // Ctrl turns Left and Right into word movement, and Page Up and Page Down into
         // jumps to the start and end. Nuklear acts on every key that is down, so the
         // plain keys are held back while Ctrl is, or both actions would happen.
-        nk_input_key(ctx, NK_KEY_LEFT, !control && pntr_app_key_down(app, PNTR_APP_KEY_LEFT));
-        nk_input_key(ctx, NK_KEY_RIGHT, !control && pntr_app_key_down(app, PNTR_APP_KEY_RIGHT));
-        nk_input_key(ctx, NK_KEY_TEXT_INSERT_MODE, pntr_app_key_down(app, PNTR_APP_KEY_INSERT));
-        nk_input_key(ctx, NK_KEY_TEXT_RESET_MODE, pntr_app_key_down(app, PNTR_APP_KEY_ESCAPE));
-        nk_input_key(ctx, NK_KEY_TEXT_LINE_START, !control && pntr_app_key_down(app, PNTR_APP_KEY_HOME));
-        nk_input_key(ctx, NK_KEY_TEXT_LINE_END, !control && pntr_app_key_down(app, PNTR_APP_KEY_END));
-        nk_input_key(ctx, NK_KEY_TEXT_START, control && pntr_app_key_down(app, PNTR_APP_KEY_HOME));
-        nk_input_key(ctx, NK_KEY_TEXT_END, control && pntr_app_key_down(app, PNTR_APP_KEY_END));
-        nk_input_key(ctx, NK_KEY_TEXT_UNDO, control && !shift && pntr_app_key_down(app, PNTR_APP_KEY_Z));
-        nk_input_key(ctx, NK_KEY_TEXT_REDO, control && (pntr_app_key_down(app, PNTR_APP_KEY_Y) || (shift && pntr_app_key_down(app, PNTR_APP_KEY_Z))));
-        nk_input_key(ctx, NK_KEY_TEXT_SELECT_ALL, control && pntr_app_key_down(app, PNTR_APP_KEY_A));
-        nk_input_key(ctx, NK_KEY_TEXT_WORD_LEFT, control && pntr_app_key_down(app, PNTR_APP_KEY_LEFT));
-        nk_input_key(ctx, NK_KEY_TEXT_WORD_RIGHT, control && pntr_app_key_down(app, PNTR_APP_KEY_RIGHT));
-        nk_input_key(ctx, NK_KEY_SCROLL_START, control && pntr_app_key_down(app, PNTR_APP_KEY_PAGE_UP));
-        nk_input_key(ctx, NK_KEY_SCROLL_END, control && pntr_app_key_down(app, PNTR_APP_KEY_PAGE_DOWN));
-        nk_input_key(ctx, NK_KEY_SCROLL_DOWN, !control && pntr_app_key_down(app, PNTR_APP_KEY_PAGE_DOWN));
-        nk_input_key(ctx, NK_KEY_SCROLL_UP, !control && pntr_app_key_down(app, PNTR_APP_KEY_PAGE_UP));
+        nk_input_key(ctx, NK_KEY_LEFT, !control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_LEFT));
+        nk_input_key(ctx, NK_KEY_RIGHT, !control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_RIGHT));
+        nk_input_key(ctx, NK_KEY_TEXT_INSERT_MODE, _pntr_nuklear_key_down(app, PNTR_APP_KEY_INSERT));
+        nk_input_key(ctx, NK_KEY_TEXT_RESET_MODE, _pntr_nuklear_key_down(app, PNTR_APP_KEY_ESCAPE));
+        nk_input_key(ctx, NK_KEY_TEXT_LINE_START, !control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_HOME));
+        nk_input_key(ctx, NK_KEY_TEXT_LINE_END, !control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_END));
+        nk_input_key(ctx, NK_KEY_TEXT_START, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_HOME));
+        nk_input_key(ctx, NK_KEY_TEXT_END, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_END));
+        nk_input_key(ctx, NK_KEY_TEXT_UNDO, control && !shift && _pntr_nuklear_key_down(app, PNTR_APP_KEY_Z));
+        nk_input_key(ctx, NK_KEY_TEXT_REDO, control && (_pntr_nuklear_key_down(app, PNTR_APP_KEY_Y) || (shift && _pntr_nuklear_key_down(app, PNTR_APP_KEY_Z))));
+        nk_input_key(ctx, NK_KEY_TEXT_SELECT_ALL, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_A));
+        nk_input_key(ctx, NK_KEY_TEXT_WORD_LEFT, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_LEFT));
+        nk_input_key(ctx, NK_KEY_TEXT_WORD_RIGHT, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_RIGHT));
+        nk_input_key(ctx, NK_KEY_SCROLL_START, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_PAGE_UP));
+        nk_input_key(ctx, NK_KEY_SCROLL_END, control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_PAGE_DOWN));
+        nk_input_key(ctx, NK_KEY_SCROLL_DOWN, !control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_PAGE_DOWN));
+        nk_input_key(ctx, NK_KEY_SCROLL_UP, !control && _pntr_nuklear_key_down(app, PNTR_APP_KEY_PAGE_UP));
 
         for (int i = 0; i < 12; i++) {
-            nk_input_key(ctx, (enum nk_keys)(NK_KEY_F1 + i), pntr_app_key_down(app, (pntr_app_key)(PNTR_APP_KEY_F1 + i)));
+            nk_input_key(ctx, (enum nk_keys)(NK_KEY_F1 + i), _pntr_nuklear_key_down(app, (pntr_app_key)(PNTR_APP_KEY_F1 + i)));
         }
 
         if (pntr_app_key_pressed(app, PNTR_APP_KEY_CAPS_LOCK)) {
@@ -848,11 +868,11 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
         }
         nk_input_scroll(ctx, nk_vec2((float)wheelX, (float)wheelY));
 
-        nk_input_button(ctx, NK_BUTTON_LEFT, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_LEFT));
-        nk_input_button(ctx, NK_BUTTON_MIDDLE, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_MIDDLE));
-        nk_input_button(ctx, NK_BUTTON_RIGHT, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_RIGHT));
-        nk_input_button(ctx, NK_BUTTON_X1, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_X1));
-        nk_input_button(ctx, NK_BUTTON_X2, mouseX, mouseY, pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_X2));
+        nk_input_button(ctx, NK_BUTTON_LEFT, mouseX, mouseY, _pntr_nuklear_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_LEFT));
+        nk_input_button(ctx, NK_BUTTON_MIDDLE, mouseX, mouseY, _pntr_nuklear_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_MIDDLE));
+        nk_input_button(ctx, NK_BUTTON_RIGHT, mouseX, mouseY, _pntr_nuklear_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_RIGHT));
+        nk_input_button(ctx, NK_BUTTON_X1, mouseX, mouseY, _pntr_nuklear_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_X1));
+        nk_input_button(ctx, NK_BUTTON_X2, mouseX, mouseY, _pntr_nuklear_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_X2));
 
         // Double Click, when a second left click comes soon enough after the first, and
         // close enough to it. Each context keeps its own, so clicks in one don't carry over.
@@ -871,7 +891,7 @@ PNTR_NUKLEAR_API void pntr_nuklear_update(struct nk_context* ctx, PNTR_APP_TYPE*
                     state->doubleClickY = mouseY;
                 }
             }
-            if (!pntr_app_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_LEFT)) {
+            if (!_pntr_nuklear_mouse_button_down(app, PNTR_APP_MOUSE_BUTTON_LEFT)) {
                 nk_input_button(ctx, NK_BUTTON_DOUBLE, mouseX, mouseY, nk_false);
             }
         }
