@@ -49,3 +49,35 @@ nk_textedit_init_fixed(&edit, memory, sizeof(memory));
 // Every frame, in a window
 nk_edit_buffer(ctx, NK_EDIT_FIELD, &edit, nk_filter_default);
 ```
+
+## Tcl
+
+Include `pntr_nuklear_tcl.h` to build windows with [Tcl](https://www.tcl-lang.org/) scripts, through [pntr_tcl](https://github.com/RobLoach/pntr_tcl). Widgets keep their values in the script's variables:
+
+``` tcl
+set volume 50
+proc update {} {
+    global volume
+    nk window "Options" 20 20 240 120 {
+        nk row 30
+        nk slider volume 0 100
+        if {[nk button "Mute"]} { set volume 0 }
+    }
+}
+```
+
+``` c
+#define PNTR_NUKLEAR_IMPLEMENTATION
+#include "pntr_nuklear.h"
+#include "pntr_nuklear_tcl.h"
+
+// Once
+pntr_nuklear_tcl_add_commands(ctx, tcl);
+pntr_tcl_eval_file(tcl, "options.tcl");
+
+// Every frame, between pntr_nuklear_update() and pntr_draw_nuklear()
+const char* update[] = {"update"};
+pntr_tcl_call(tcl, 1, update);
+```
+
+All of the commands are listed at the top of [`pntr_nuklear_tcl.h`](../include/pntr_nuklear_tcl.h). See [`pntr_nuklear_tcl.c`](../examples/pntr_nuklear_tcl.c) for an example.

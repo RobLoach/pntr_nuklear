@@ -3,6 +3,7 @@ set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} ${CMAKE_CURRENT_SOURCE_DIR}/../cmake)
 
 find_package(pntr REQUIRED)
 find_package(pntr_app REQUIRED)
+find_package(pntr_tcl REQUIRED)
 
 # pntr_nuklear_test
 # pntr_nuklear_test_header.c includes pntr_nuklear.h without
@@ -54,8 +55,20 @@ target_link_libraries(pntr_nuklear_test_utf8 PUBLIC
     pntr_nuklear
 )
 
+# pntr_nuklear_test_tcl
+# Drives pntr_nuklear_tcl.h with a script, through pntr_app's TCL platform.
+add_executable(pntr_nuklear_test_tcl
+    pntr_nuklear_test_tcl.c
+)
+target_link_libraries(pntr_nuklear_test_tcl PUBLIC
+    pntr
+    pntr_app
+    pntr_tcl
+    pntr_nuklear
+)
+
 # C99 Standard, with every warning an error.
-foreach (test_target pntr_nuklear_test pntr_nuklear_test_input pntr_nuklear_test_keychar pntr_nuklear_test_utf8)
+foreach (test_target pntr_nuklear_test pntr_nuklear_test_input pntr_nuklear_test_keychar pntr_nuklear_test_utf8 pntr_nuklear_test_tcl)
     set_property(TARGET ${test_target} PROPERTY C_STANDARD 99)
     set_property(TARGET ${test_target} PROPERTY C_STANDARD_REQUIRED TRUE)
     set_property(TARGET ${test_target} PROPERTY COMPILE_WARNING_AS_ERROR ON)
@@ -72,3 +85,4 @@ add_test(NAME pntr_nuklear_test COMMAND pntr_nuklear_test)
 add_test(NAME pntr_nuklear_test_input COMMAND pntr_nuklear_test_input)
 add_test(NAME pntr_nuklear_test_keychar COMMAND pntr_nuklear_test_keychar)
 add_test(NAME pntr_nuklear_test_utf8 COMMAND pntr_nuklear_test_utf8)
+add_test(NAME pntr_nuklear_test_tcl COMMAND pntr_nuklear_test_tcl ${CMAKE_CURRENT_SOURCE_DIR}/pntr_nuklear_test_tcl.tcl)
