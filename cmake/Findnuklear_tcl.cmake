@@ -3,6 +3,6 @@ include(FetchContent)
 FetchContent_Declare(
     nuklear_tcl
     GIT_REPOSITORY https://github.com/RobLoach/nuklear_tcl.git
-    GIT_TAG 17ea7d59d9dad81a394bc3c074b95c2d7c3a3de9
+    GIT_TAG 71b63c2981397dde1580e2a6ec24b585be2e3e3b
 )
 FetchContent_MakeAvailable(nuklear_tcl)
