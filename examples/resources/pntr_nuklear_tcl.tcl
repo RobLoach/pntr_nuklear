@@ -24,7 +24,7 @@ proc update {} {
     }
     text 440 380 white $message -align center
 
-    # pntr_nuklear_tcl draws on top of it
+    # nuklear_tcl draws on top of it
     nk window "Shape" 20 20 240 330 {border movable scalable minimizable title} {
         nk row 30 2
         nk option "Circle" shape circle

@@ -9,7 +9,9 @@
 
 #define PNTR_NUKLEAR_IMPLEMENTATION
 #include "pntr_nuklear.h"
-#include "pntr_nuklear_tcl.h"
+
+#define NK_TCL_IMPLEMENTATION
+#include "nuklear_tcl.h"
 
 // Desktop builds get the absolute path from examples/CMakeLists.txt so they run
 // from any directory. Everywhere else, resources sit next to the executable.
@@ -47,7 +49,7 @@ bool Init(pntr_app* application) {
     app->font = pntr_load_font_default();
     app->ctx = pntr_load_nuklear(app->font);
     app->tcl = pntr_load_tcl(application->screen);
-    if (!pntr_nuklear_tcl_add_commands(app->ctx, app->tcl)) {
+    if (app->tcl == NULL || !nk_tcl_add_commands(app->ctx, app->tcl->tcl)) {
         Close(application);
         return false;
     }
