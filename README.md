@@ -122,32 +122,6 @@ For example, to type é with E while Right Alt is held, and fall back to US QWER
 
 `pntr_nuklear.h` also sets up Nuklear with the following, unless they're already defined: `NK_INCLUDE_STANDARD_VARARGS`, `NK_INCLUDE_FIXED_TYPES`, `NK_INCLUDE_COMMAND_USERDATA`, `NK_INCLUDE_STANDARD_BOOL`, `NK_BUTTON_TRIGGER_ON_RELEASE`, and `NK_MEMSET`, `NK_MEMCPY`, `NK_SIN`, `NK_COS` and `NK_SQRT` mapped to pntr's. When pntr_app is included, `NK_KEYSTATE_BASED_INPUT` is defined too.
 
-### Scaling
-
-Use `pntr_nuklear_set_scale()` to draw the GUI bigger or smaller. Nuklear keeps working in unscaled coordinates, so lay out windows as if the screen were its size divided by the scale. `pntr_nuklear_update()` divides the mouse position by the scale for you; when feeding input yourself, do the same.
-
-``` c
-pntr_nuklear_set_scale(ctx, 2.0f);
-```
-
-Fonts are rasterized at a fixed size, so scaled text is drawn with a copy of the font that is scaled and tinted to the text's color, rather than at a higher resolution. These copies are cached by the font's address and the text color, so the `pntr_font` behind any font given to `nk_style_set_font()` or `nk_style_push_font()` must outlive the context too.
-
-### Images
-
-Use `pntr_image_nk()` to hand a `pntr_image` to Nuklear:
-
-``` c
-nk_image(ctx, pntr_image_nk(app->image));
-```
-
-Nuklear's own `nk_image_ptr()` works too, and draws the whole image:
-
-``` c
-nk_image(ctx, nk_image_ptr(app->image));
-```
-
-Images drawn smaller than they are average all of their pixels, every frame. To show a small version of a large image, such as a photo's thumbnail, resize it once with `pntr_image_resize()` instead.
-
 ### Nuklear
 
 Nuklear is vendored at [`include/nuklear.h`](include/nuklear.h), and that copy is
@@ -177,6 +151,10 @@ emcmake cmake -B build-web -DCMAKE_BUILD_TYPE=Release -DPNTR_NUKLEAR_BUILD_EXAMP
 cmake --build build-web
 emrun build-web/examples/pntr_nuklear_demo.html
 ```
+
+### Documentation
+
+See [docs/README.md](docs/README.md) for scaling, images, mouse use and undo.
 
 ## License
 
