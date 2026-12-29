@@ -154,7 +154,7 @@ emrun build-web/examples/pntr_nuklear_demo.html
 
 ### Documentation
 
-See [docs/README.md](docs/README.md) for scaling, images, mouse use and undo.
+See [docs/README.md](docs/README.md) for scaling, images, mouse use, undo and Tcl scripts.
 
 ## License
 
